@@ -16,6 +16,8 @@
    <http://www.gnu.org/licenses/>.  */
 
 #include "steam_apps.h"
+#include "local_storage.h"
+#include <algorithm>
 
 Steam_Apps::Steam_Apps(Settings *settings, class SteamCallResults *callback_results)
 {
@@ -56,8 +58,25 @@ const char *Steam_Apps::GetCurrentGameLanguage()
 const char *Steam_Apps::GetAvailableGameLanguages()
 {
     PRINT_DEBUG("GetAvailableGameLanguages\n");
-    //TODO?
-    return "";
+    static std::string langs;
+    static bool loaded = false;
+    if (!loaded) {
+        char buf[2048] = {0};
+        int len = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "settings/available_languages.txt", buf, sizeof(buf) - 1);
+        if (len > 0) {
+            std::string raw(buf, len);
+            raw.erase(std::remove(raw.begin(), raw.end(), '\r'), raw.end());
+            std::replace(raw.begin(), raw.end(), '\n', ',');
+            if (!raw.empty() && raw.back() == ',') {
+                raw.pop_back();
+            }
+            langs = raw;
+        } else {
+            langs = settings->get_language();
+        }
+        loaded = true;
+    }
+    return langs.c_str();
 }
 
 
@@ -162,11 +181,30 @@ void Steam_Apps::RequestAppProofOfPurchaseKey( AppId_t nAppID )
 bool Steam_Apps::GetCurrentBetaName( char *pchName, int cchNameBufferSize )
 {
     PRINT_DEBUG("GetCurrentBetaName %i\n", cchNameBufferSize);
-    if (sizeof("public") > cchNameBufferSize) {
+    if (!pchName || cchNameBufferSize <= 0) return false;
+
+    static std::string beta_name;
+    static bool loaded = false;
+    if (!loaded) {
+        char buf[256] = {0};
+        int len = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "settings/beta_name.txt", buf, sizeof(buf) - 1);
+        if (len > 0) {
+            std::string name(buf, len);
+            name.erase(std::remove(name.begin(), name.end(), '\n'), name.end());
+            name.erase(std::remove(name.begin(), name.end(), '\r'), name.end());
+            beta_name = name;
+        } else {
+            beta_name = "public";
+        }
+        loaded = true;
+    }
+
+    if (beta_name.size() >= (size_t)cchNameBufferSize) {
         return false;
     }
 
-    memcpy(pchName, "public", sizeof("public"));
+    strncpy(pchName, beta_name.c_str(), cchNameBufferSize - 1);
+    pchName[beta_name.size()] = '\0';
     return true;
 }
 
@@ -273,7 +311,17 @@ bool Steam_Apps::GetDlcDownloadProgress( AppId_t nAppID, uint64 *punBytesDownloa
 int Steam_Apps::GetAppBuildId()
 {
     PRINT_DEBUG("GetAppBuildId\n");
-    return 10;
+    static int build_id = -1;
+    if (build_id == -1) {
+        char buf[64] = {0};
+        int len = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "settings/build_id.txt", buf, sizeof(buf) - 1);
+        if (len > 0) {
+            build_id = atoi(buf);
+        } else {
+            build_id = 10;
+        }
+    }
+    return build_id;
 }
 
 
@@ -304,7 +352,21 @@ SteamAPICall_t Steam_Apps::GetFileDetails( const char* pszFileName )
 // If game was already running and launched again, the NewUrlLaunchParameters_t will be fired.
 int Steam_Apps::GetLaunchCommandLine( char *pszCommandLine, int cubCommandLine )
 {
-    PRINT_DEBUG("GetLaunchCommandLine\n");
+    PRINT_DEBUG("GetLaunchCommandLine %i\n", cubCommandLine);
+    if (!pszCommandLine || cubCommandLine <= 0) return 0;
+
+#ifdef _WIN32
+    const char* cmdLine = GetCommandLineA();
+    if (cmdLine) {
+        int len = strlen(cmdLine);
+        if (len >= cubCommandLine) {
+            len = cubCommandLine - 1;
+        }
+        strncpy(pszCommandLine, cmdLine, len);
+        pszCommandLine[len] = '\0';
+        return len;
+    }
+#endif
     return 0;
 }
 
