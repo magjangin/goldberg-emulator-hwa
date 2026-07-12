@@ -1,12 +1,25 @@
 #include "base.h"
 
-class Steam_Apps : public ISteamApps
+class Steam_Apps :
+public ISteamApps001,
+public ISteamApps002,
+public ISteamApps003,
+public ISteamApps004,
+public ISteamApps005,
+public ISteamApps006,
+public ISteamApps007,
+public ISteamApps
 {
     Settings *settings;
     class SteamCallResults *callback_results;
 
 public:
     Steam_Apps(Settings *settings, class SteamCallResults *callback_results);
+
+	// returns 0 if the key does not exist
+	// this may be true on first call, since the app data may not be cached locally yet
+	// If you expect it to exists wait for the AppDataChanged_t after the first failure and ask again
+	int GetAppData( AppId_t nAppID, const char *pchKey, char *pchValue, int cchValueMax );
 
 	bool BIsSubscribed();
 	bool BIsLowViolence();
@@ -49,6 +62,7 @@ public:
 	bool GetCurrentBetaName( char *pchName, int cchNameBufferSize ); // returns current beta branch name, 'public' is the default branch
 	bool MarkContentCorrupt( bool bMissingFilesOnly ); // signal Steam that game files seems corrupt or missing
 	uint32 GetInstalledDepots( AppId_t appID, DepotId_t *pvecDepots, uint32 cMaxDepots ); // return installed depots in mount order
+	uint32 GetInstalledDepots( DepotId_t *pvecDepots, uint32 cMaxDepots );
 
 	// returns current app install folder for AppID, returns folder name length
 	uint32 GetAppInstallDir( AppId_t appID, char *pchFolder, uint32 cchFolderBufferSize );
@@ -89,4 +103,10 @@ public:
 
 	// Check if user borrowed this game via Family Sharing, If true, call GetAppOwner() to get the lender SteamID
 	bool BIsSubscribedFromFamilySharing();
+
+	// check if game is a timed trial with limited playtime
+	bool BIsTimedTrial( uint32* punSecondsAllowed, uint32* punSecondsPlayed );
+
+	// set current DLC AppID being played (or 0 if none). Allows Steam to track usage of major DLC extensions
+    bool SetDlcContext( AppId_t nAppID );
 };

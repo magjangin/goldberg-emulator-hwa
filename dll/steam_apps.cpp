@@ -18,11 +18,22 @@
 #include "steam_apps.h"
 #include "local_storage.h"
 #include <algorithm>
+#include "../sha/sha1.hpp"
 
 Steam_Apps::Steam_Apps(Settings *settings, class SteamCallResults *callback_results)
 {
     this->settings = settings;
     this->callback_results = callback_results;
+}
+
+// returns 0 if the key does not exist
+// this may be true on first call, since the app data may not be cached locally yet
+// If you expect it to exists wait for the AppDataChanged_t after the first failure and ask again
+int Steam_Apps::GetAppData( AppId_t nAppID, const char *pchKey, char *pchValue, int cchValueMax )
+{
+    //TODO
+    PRINT_DEBUG("GetAppData %u %s\n", nAppID, pchKey);
+    return 0;
 }
 
 bool Steam_Apps::BIsSubscribed()
@@ -219,41 +230,28 @@ bool Steam_Apps::MarkContentCorrupt( bool bMissingFilesOnly )
 // return installed depots in mount order
 uint32 Steam_Apps::GetInstalledDepots( AppId_t appID, DepotId_t *pvecDepots, uint32 cMaxDepots )
 {
-    PRINT_DEBUG("GetInstalledDepots %u\n", appID);
+    PRINT_DEBUG("GetInstalledDepots %u, %u\n", appID, cMaxDepots);
     //TODO not sure about the behavior of this function, I didn't actually test this.
     if (!pvecDepots) return 0;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    unsigned int count = settings->depots.size();
+    if (cMaxDepots < count) count = cMaxDepots;
+    std::copy(settings->depots.begin(), settings->depots.begin() + count, pvecDepots);
+    return count;
+}
 
-    if (appID == settings->get_local_game_id().AppID()) {
-        unsigned int count = settings->DLCCount();
-        if (cMaxDepots < count) count = cMaxDepots;
-
-        for (int i = 0; i < count; ++i) {
-            AppId_t appid;
-            bool available;
-            std::string name;
-            if (settings->getDLC(i, appid, available, name)) {
-                pvecDepots[i] = appid;
-            }
-        }
-
-        return count;
-    } else {
-        if (cMaxDepots) {
-            *pvecDepots = appID;
-            return 1;
-        }
-    }
-
-    return 0;
+uint32 Steam_Apps::GetInstalledDepots( DepotId_t *pvecDepots, uint32 cMaxDepots )
+{
+    PRINT_DEBUG("GetInstalledDepots old\n");
+    return GetInstalledDepots( settings->get_local_game_id().AppID(), pvecDepots, cMaxDepots );
 }
 
 // returns current app install folder for AppID, returns folder name length
 uint32 Steam_Apps::GetAppInstallDir( AppId_t appID, char *pchFolder, uint32 cchFolderBufferSize )
 {
-    PRINT_DEBUG("GetAppInstallDir %u %u\n", appID, cchFolderBufferSize);
+    PRINT_DEBUG("GetAppInstallDir %u %p %u\n", appID, pchFolder, cchFolderBufferSize);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     //TODO return real path instead of dll path
-    if (!pchFolder || !cchFolderBufferSize) return 0;
     std::string installed_path = settings->getAppInstallPath(appID);
 
     if (installed_path.size() == 0) {
@@ -270,8 +268,11 @@ uint32 Steam_Apps::GetAppInstallDir( AppId_t appID, char *pchFolder, uint32 cchF
     }
 
     PRINT_DEBUG("path %s\n", installed_path.c_str());
-    snprintf(pchFolder, cchFolderBufferSize, "%s", installed_path.c_str());
-    return strlen(pchFolder);
+    if (cchFolderBufferSize && pchFolder) {
+        snprintf(pchFolder, cchFolderBufferSize, "%s", installed_path.c_str());
+    }
+
+    return installed_path.length(); //Real steam always returns the actual path length, not the copied one.
 }
 
 // returns true if that app is installed (not necessarily owned)
@@ -311,17 +312,7 @@ bool Steam_Apps::GetDlcDownloadProgress( AppId_t nAppID, uint64 *punBytesDownloa
 int Steam_Apps::GetAppBuildId()
 {
     PRINT_DEBUG("GetAppBuildId\n");
-    static int build_id = -1;
-    if (build_id == -1) {
-        char buf[64] = {0};
-        int len = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "settings/build_id.txt", buf, sizeof(buf) - 1);
-        if (len > 0) {
-            build_id = atoi(buf);
-        } else {
-            build_id = 10;
-        }
-    }
-    return build_id;
+    return this->settings->build_id;
 }
 
 
@@ -338,8 +329,23 @@ void Steam_Apps::RequestAllProofOfPurchaseKeys()
 STEAM_CALL_RESULT( FileDetailsResult_t )
 SteamAPICall_t Steam_Apps::GetFileDetails( const char* pszFileName )
 {
-    PRINT_DEBUG("GetFileDetails\n");
-    return 0;
+    PRINT_DEBUG("GetFileDetails %s\n", pszFileName);
+    FileDetailsResult_t data = {};
+    //TODO? this function should only return found if file is actually part of the steam depots
+    if (file_exists_(pszFileName)) {
+        data.m_eResult = k_EResultOK; //
+        std::ifstream stream(utf8_decode(pszFileName), std::ios::binary);
+        SHA1 checksum;
+        checksum.update(stream);
+        checksum.final().copy((char *)data.m_FileSHA, sizeof(data.m_FileSHA));
+        data.m_ulFileSize = file_size_(pszFileName);
+        //TODO data.m_unFlags; 0 is file //TODO: check if 64 is folder
+    } else {
+        data.m_eResult = k_EResultFileNotFound;
+    }
+
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    return callback_results->addCallResult(data.k_iCallback, &data, sizeof(data));
 }
 
 // Get command line if game was launched via Steam URL, e.g. steam://run/<appid>//<command line>/.
@@ -375,4 +381,18 @@ bool Steam_Apps::BIsSubscribedFromFamilySharing()
 {
     PRINT_DEBUG("BIsSubscribedFromFamilySharing\n");
     return false;
+}
+
+// check if game is a timed trial with limited playtime
+bool Steam_Apps::BIsTimedTrial( uint32* punSecondsAllowed, uint32* punSecondsPlayed )
+{
+    PRINT_DEBUG("BIsTimedTrial\n");
+    return false;
+}
+
+// set current DLC AppID being played (or 0 if none). Allows Steam to track usage of major DLC extensions
+bool Steam_Apps::SetDlcContext( AppId_t nAppID )
+{
+    PRINT_DEBUG("SetDlcContext %u\n", nAppID);
+    return true;
 }

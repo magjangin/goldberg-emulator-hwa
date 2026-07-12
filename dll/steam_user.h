@@ -17,6 +17,8 @@
 
 #include "base.h"
 
+#include "appticket.h"
+
 class Steam_User :
 public ISteamUser009,
 public ISteamUser010,
@@ -29,6 +31,8 @@ public ISteamUser016,
 public ISteamUser017,
 public ISteamUser018,
 public ISteamUser019,
+public ISteamUser020,
+public ISteamUser021,
 public ISteamUser
 {
     Settings *settings;
@@ -82,7 +86,6 @@ bool BLoggedOn()
 CSteamID GetSteamID()
 {
     PRINT_DEBUG("Steam_User::GetSteamID\n");
-    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     CSteamID id = settings->get_local_steam_id();
     
     return id;
@@ -110,6 +113,7 @@ CSteamID GetSteamID()
 int InitiateGameConnection( void *pAuthBlob, int cbMaxAuthBlob, CSteamID steamIDGameServer, uint32 unIPServer, uint16 usPortServer, bool bSecure )
 {
     PRINT_DEBUG("InitiateGameConnection %i %llu %u %u %u\n", cbMaxAuthBlob, steamIDGameServer.ConvertToUint64(), unIPServer, usPortServer, bSecure);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (cbMaxAuthBlob < INITIATE_GAME_CONNECTION_TICKET_SIZE) return 0;
     uint32 out_size = INITIATE_GAME_CONNECTION_TICKET_SIZE;
     ticket_manager->getTicketData(pAuthBlob, INITIATE_GAME_CONNECTION_TICKET_SIZE, &out_size);
@@ -149,7 +153,7 @@ bool GetUserDataFolder( char *pchBuffer, int cubBuffer )
     PRINT_DEBUG("GetUserDataFolder\n");
     if (!cubBuffer) return false;
 
-    std::string user_data = local_storage->get_path(USER_DATA_FOLDER);
+    std::string user_data = local_storage->get_path(Local_Storage::user_data_storage);
     strncpy(pchBuffer, user_data.c_str(), cubBuffer - 1);
     pchBuffer[cubBuffer - 1] = 0;
     return true;
@@ -297,10 +301,26 @@ uint32 GetVoiceOptimalSampleRate()
 // pcbTicket retrieves the length of the actual ticket.
 HAuthTicket GetAuthSessionTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
 {
+    return GetAuthSessionTicket(pTicket, cbMaxTicket, pcbTicket, NULL);
+}
+// SteamNetworkingIdentity is an optional input parameter to hold the public IP address or SteamID of the entity you are connecting to
+// if an IP address is passed Steam will only allow the ticket to be used by an entity with that IP address
+// if a Steam ID is passed Steam will only allow the ticket to be used by that Steam ID
+HAuthTicket GetAuthSessionTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket, const SteamNetworkingIdentity *pSteamNetworkingIdentity )
+{
     PRINT_DEBUG("Steam_User::GetAuthSessionTicket %i\n", cbMaxTicket);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     return ticket_manager->getTicket(pTicket, cbMaxTicket, pcbTicket);
+}
+
+// Request a ticket which will be used for webapi "ISteamUserAuth\AuthenticateUserTicket"
+// pchIdentity is an optional input parameter to identify the service the ticket will be sent to
+// the ticket will be returned in callback GetTicketForWebApiResponse_t
+HAuthTicket GetAuthTicketForWebApi( const char *pchIdentity )
+{
+    PRINT_DEBUG("TODO: Steam_User::GetAuthTicketForWebApi %s\n", pchIdentity);
+    return 0;
 }
 
 // Authenticate ticket from entity steamID to be sure it is valid and isnt reused
@@ -361,23 +381,68 @@ void AdvertiseGame( CSteamID steamIDGameServer, uint32 unIPServer, uint16 usPort
 STEAM_CALL_RESULT( EncryptedAppTicketResponse_t )
 SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToInclude )
 {
-    PRINT_DEBUG("Steam_User::RequestEncryptedAppTicket\n");
+    PRINT_DEBUG("Steam_User::RequestEncryptedAppTicket %i\n", cbDataToInclude);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     EncryptedAppTicketResponse_t data;
 	data.m_eResult = k_EResultOK;
 
-    encrypted_app_ticket = std::string((char *)pDataToInclude, cbDataToInclude);
+    DecryptedAppTicket ticket;
+    ticket.TicketV1.Reset();
+    ticket.TicketV2.Reset();
+    ticket.TicketV4.Reset();
+
+    ticket.TicketV1.TicketVersion = 1;
+    if (pDataToInclude) {
+        ticket.TicketV1.UserData.assign((uint8_t*)pDataToInclude, (uint8_t*)pDataToInclude + cbDataToInclude);
+    }
+
+    ticket.TicketV2.TicketVersion = 4;
+    ticket.TicketV2.SteamID = settings->get_local_steam_id().ConvertToUint64();
+    ticket.TicketV2.TicketIssueTime = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    ticket.TicketV2.TicketValidityEnd = ticket.TicketV2.TicketIssueTime + (21 * 24 * 60 * 60);
+
+    for (int i = 0; i < 140; ++i)
+    {
+        AppId_t appid;
+        bool available;
+        std::string name;
+        if (!settings->getDLC(appid, appid, available, name)) break;
+        ticket.TicketV4.AppIDs.emplace_back(appid);
+    }
+
+    ticket.TicketV4.HasVACStatus = true;
+    ticket.TicketV4.VACStatus = 0;
+
+    auto serialized = ticket.SerializeTicket();
+
+    SteamAppTicket_pb pb;
+    pb.set_ticket_version_no(1);
+    pb.set_crc_encryptedticket(0); // TODO: Find out how to compute the CRC
+    pb.set_cb_encrypteduserdata(cbDataToInclude);
+    pb.set_cb_encrypted_appownershipticket(serialized.size() - 16);
+    pb.mutable_encrypted_ticket()->assign(serialized.begin(), serialized.end()); // TODO: Find how to encrypt datas
+
+    encrypted_app_ticket = pb.SerializeAsString();
+
     return callback_results->addCallResult(data.k_iCallback, &data, sizeof(data));
 }
 
 // retrieve a finished ticket
 bool GetEncryptedAppTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
 {
-    PRINT_DEBUG("Steam_User::GetEncryptedAppTicket\n");
-    if (!pcbTicket || !pTicket) return false;
-    if (encrypted_app_ticket.size() < cbMaxTicket) cbMaxTicket = encrypted_app_ticket.size();
-    memset(pTicket, 'g', cbMaxTicket);
-    *pcbTicket = cbMaxTicket;
+    PRINT_DEBUG("Steam_User::GetEncryptedAppTicket %i\n", cbMaxTicket);
+    unsigned int ticket_size = encrypted_app_ticket.size();
+    if (!cbMaxTicket) {
+        if (!pcbTicket) return false;
+        *pcbTicket = ticket_size;
+        return true;
+    }
+
+    if (!pTicket) return false;
+    if (ticket_size > cbMaxTicket) return false;
+    encrypted_app_ticket.copy((char *)pTicket, cbMaxTicket);
+    if (pcbTicket) *pcbTicket = ticket_size;
+
     return true;
 }
 
@@ -455,6 +520,15 @@ SteamAPICall_t GetDurationControl()
 {
     PRINT_DEBUG("GetDurationControl\n");
     return 0;
+}
+
+// Advise steam china duration control system about the online state of the game.
+// This will prevent offline gameplay time from counting against a user's
+// playtime limits.
+bool BSetDurationControlOnlineState( EDurationControlOnlineState eNewState )
+{
+    PRINT_DEBUG("BSetDurationControlOnlineState\n");
+    return false;
 }
 
 };

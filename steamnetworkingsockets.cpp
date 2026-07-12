@@ -1,3 +1,5 @@
+#define STEAMNETWORKINGSOCKETS_STANDALONELIB
+#define STEAMNETWORKINGSOCKETS_STEAMAPI
 #include <stdio.h>
 #define NETWORKSOCKETS_DLL
 #define STEAM_API_EXPORTS
@@ -115,10 +117,10 @@ extern "C" __declspec( dllexport ) void *SteamNetworkingSocketsGameServer()
     return networking_sockets_gameserver;
 }
 
-extern "C" __declspec( dllexport ) void *SteamNetworkingSockets()
+extern "C" __declspec( dllexport ) ISteamNetworkingSockets *SteamNetworkingSockets()
 {
     PRINT_DEBUG("SteamNetworkingSockets\n");
-    return networking_sockets;
+    return (ISteamNetworkingSockets *)networking_sockets;
 }
 
 const int k_cchMaxSteamDatagramErrMsg = 1024;
@@ -177,10 +179,10 @@ extern "C" __declspec( dllexport ) bool SteamDatagramServer_Init_Internal( Steam
 
 
 
-extern "C" __declspec( dllexport ) void *SteamNetworkingUtils()
+extern "C" __declspec( dllexport ) ISteamNetworkingUtils *SteamNetworkingUtils()
 {
     PRINT_DEBUG("SteamNetworkingUtils\n");
-    return networking_utils;
+    return (ISteamNetworkingUtils *)networking_utils;
 }
 
 extern "C" __declspec( dllexport ) void *SteamNetworkingP2P()

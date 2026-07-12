@@ -15,11 +15,12 @@
    License along with the Goldberg Emulator; if not, see
    <http://www.gnu.org/licenses/>.  */
 
-#include "base.h"
-#include <set>
-
 #ifndef SETTINGS_INCLUDE
 #define SETTINGS_INCLUDE
+
+#include "base.h"
+
+struct IP_PORT;
 
 struct DLC_entry {
     AppId_t appID;
@@ -38,6 +39,32 @@ struct Leaderboard_config {
     enum ELeaderboardDisplayType display_type;
 };
 
+enum Stat_Type {
+    STAT_TYPE_INT,
+    STAT_TYPE_FLOAT,
+    STAT_TYPE_AVGRATE
+};
+
+struct Stat_config {
+    enum Stat_Type type;
+    union {
+        float default_value_float;
+        uint32 default_value_int;
+    };
+};
+
+struct Image_Data {
+    uint32 width;
+    uint32 height;
+    std::string data;
+};
+
+struct Controller_Settings {
+    std::map<std::string, std::map<std::string, std::pair<std::set<std::string>, std::string>>> action_sets;
+    std::map<std::string, std::string> action_set_layer_parents;
+    std::map<std::string, std::map<std::string, std::pair<std::set<std::string>, std::string>>> action_set_layers;
+};
+
 class Settings {
     CSteamID steam_id;
     CGameID game_id;
@@ -50,7 +77,9 @@ class Settings {
     std::vector<struct Mod_entry> mods;
     std::map<AppId_t, std::string> app_paths;
     std::map<std::string, Leaderboard_config> leaderboards;
+    std::map<std::string, Stat_config> stats;
     bool create_unknown_leaderboards;
+    uint16 port;
 
 public:
 #ifdef LOBBY_CONNECT
@@ -63,11 +92,16 @@ public:
     CSteamID get_local_steam_id();
     CGameID get_local_game_id();
     const char *get_local_name();
+    void set_local_name(char *name);
     const char *get_language();
+    void set_language(char *language);
+
     void set_game_id(CGameID game_id);
     void set_lobby(CSteamID lobby_id);
     CSteamID get_lobby();
     bool is_offline() {return offline; }
+    uint16 get_port() {return port;}
+    void set_port(uint16 port) { this->port = port;}
 
     //DLC stuff
     void unlockAllDLC(bool value);
@@ -75,6 +109,9 @@ public:
     unsigned int DLCCount();
     bool hasDLC(AppId_t appID);
     bool getDLC(unsigned int index, AppId_t &appID, bool &available, std::string &name);
+
+    //Depots
+    std::vector<DepotId_t> depots;
 
     //App Install paths
     void setAppInstallPath(AppId_t appID, std::string path);
@@ -91,6 +128,45 @@ public:
     std::map<std::string, Leaderboard_config> getLeaderboards() { return leaderboards; }
     void setCreateUnknownLeaderboards(bool enable) {create_unknown_leaderboards = enable;}
     bool createUnknownLeaderboards() { return create_unknown_leaderboards; }
+
+    //custom broadcasts
+    std::set<IP_PORT> custom_broadcasts;
+
+    //stats
+    std::map<std::string, Stat_config> getStats() { return stats; }
+    void setStatDefiniton(std::string name, struct Stat_config stat_config) {stats[ascii_to_lowercase(name)] = stat_config; }
+
+    //subscribed lobby/group ids
+    std::set<uint64> subscribed_groups;
+
+    //images
+    std::map<int, struct Image_Data> images;
+    int add_image(std::string data, uint32 width, uint32 height);
+
+    //controller
+    struct Controller_Settings controller_settings;
+    std::string glyphs_directory;
+
+    //networking
+    bool disable_networking = false;
+
+    //overlay
+    bool disable_overlay = false;
+
+    //app build id
+    int build_id = 10;
+
+    //supported languages
+    std::set<std::string> supported_languages;
+
+    //make lobby creation fail in the matchmaking interface
+    bool disable_lobby_creation = false;
+
+    //warn people who use force_ settings
+    bool warn_forced = false;
+
+    //warn people who use local save
+    bool warn_local_save = false;
 };
 
 #endif

@@ -1,4 +1,4 @@
-/* Copyright (C) 2019 Nemirtingas (Maxime P)
+/* Copyright (C) 2019 Mr Goldberg
    This file is part of the Goldberg Emulator
 
    The Goldberg Emulator is free software; you can redistribute it and/or
@@ -12,13 +12,16 @@
    Lesser General Public License for more details.
 
    You should have received a copy of the GNU Lesser General Public
-   License along with the Goldberg Emulator;*/
-#ifndef __ITEM_DB_LOADER_INCLUDED__
-#define __ITEM_DB_LOADER_INCLUDED__
+   License along with the Goldberg Emulator; if not, see
+   <http://www.gnu.org/licenses/>.  */
 
-#include "base.h" // For SteamItemDef_t
+#include "settings.h"
 
-#include <atomic>
-void read_items_db(std::string items_db, std::map<SteamItemDef_t, std::map<std::string, std::string>> *items, std::atomic_bool *is_loaded);
+#ifndef SETTINGS_PARSER_INCLUDE
+#define SETTINGS_PARSER_INCLUDE
 
-#endif//__ITEM_DB_LOADER_INCLUDED__
+//returns appid
+uint32 create_localstorage_settings(Settings **settings_client_out, Settings **settings_server_out, Local_Storage **local_storage_out);
+void save_global_settings(Local_Storage *local_storage, char *name, char *language);
+
+#endif

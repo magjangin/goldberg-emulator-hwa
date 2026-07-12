@@ -60,6 +60,10 @@ struct Chat_Entry {
 
 
 class Steam_Matchmaking :
+public ISteamMatchmaking002,
+public ISteamMatchmaking003,
+public ISteamMatchmaking004,
+public ISteamMatchmaking005,
 public ISteamMatchmaking006,
 public ISteamMatchmaking007,
 public ISteamMatchmaking008,
@@ -88,9 +92,29 @@ public ISteamMatchmaking
     std::vector<struct Chat_Entry> chat_entries;
     std::vector<struct Data_Requested> data_requested;
 
+    std::map<uint64, ::google::protobuf::Map<std::string, std::string>> self_lobby_member_data;
+google::protobuf::Map<std::string,std::string>::const_iterator caseinsensitive_find(const ::google::protobuf::Map< ::std::string, ::std::string >& map, std::string key)
+{
+    auto x = map.begin();
+    while (x != map.end()) {
+        if (key.size() == x->first.size() && std::equal(x->first.begin(), x->first.end(), key.begin(),
+                      [](char a, char b) {
+                          return tolower(a) == tolower(b);
+                      })) {
+                          break;
+                      }
+        ++x;
+    }
+
+    return x;
+}
+
 Lobby *get_lobby(CSteamID id)
 {
-    auto lobby = std::find_if(lobbies.begin(), lobbies.end(), [&id](Lobby const& item) { return item.room_id() == id.ConvertToUint64(); });
+    if (!id.IsLobby())
+        return NULL;
+
+    auto lobby = std::find_if(lobbies.begin(), lobbies.end(), [&id](Lobby const& item) { return (item.room_id() & 0xFFFFFFFF) == (id.GetAccountID()); });
     if (lobbies.end() == lobby)
         return NULL;
 
@@ -112,7 +136,7 @@ void send_lobby_data()
     }
 }
 
-void trigger_lobby_dataupdate(CSteamID lobby, CSteamID member, bool success, double cb_timeout=0.0)
+void trigger_lobby_dataupdate(CSteamID lobby, CSteamID member, bool success, double cb_timeout=0.005, bool send_changed_lobby=true)
 {
     PRINT_DEBUG("Lobby dataupdate %llu %llu\n", lobby.ConvertToUint64(), member.ConvertToUint64());
     LobbyDataUpdate_t data;
@@ -131,10 +155,12 @@ void trigger_lobby_dataupdate(CSteamID lobby, CSteamID member, bool success, dou
 
     Lobby *l = get_lobby(lobby);
     if (l && l->owner() == settings->get_local_steam_id().ConvertToUint64()) {
-        Common_Message msg = Common_Message();
-        msg.set_source_id(settings->get_local_steam_id().ConvertToUint64());
-        msg.set_allocated_lobby(new Lobby(*l));
-        network->sendToAllIndividuals(&msg, true);
+        if (send_changed_lobby) {
+            Common_Message msg = Common_Message();
+            msg.set_source_id(settings->get_local_steam_id().ConvertToUint64());
+            msg.set_allocated_lobby(new Lobby(*l));
+            network->sendToAllIndividuals(&msg, true);
+        }
     }
 }
 
@@ -239,6 +265,7 @@ void remove_lobbies()
     while (g != std::end(lobbies)) {
         if (g->members().size() == 0 || (g->deleted() && (g->time_deleted() + LOBBY_DELETED_TIMEOUT < current_time))) {
             PRINT_DEBUG("REMOVING LOBBY %llu\n", g->room_id());
+            self_lobby_member_data.erase(g->room_id());
             g = lobbies.erase(g);
         } else {
             ++g;
@@ -377,8 +404,7 @@ bool RemoveFavoriteGame( AppId_t nAppID, uint32 nIP, uint16 nConnPort, uint16 nQ
     }
 */
 // 
-#define LOBBY_SEARCH_TIMEOUT 3.0 //defined by steam as being 20 seconds max and 3 seconds typically (Should be no less than 3 because or else SGZH doesn't work). 
-                                 //Sanctum 2 needs this to be 2 seconds for the game to appear in the list though.
+#define LOBBY_SEARCH_TIMEOUT 0.2 //Tested on real steam
 STEAM_CALL_RESULT( LobbyMatchList_t )
 SteamAPICall_t RequestLobbyList()
 {
@@ -398,6 +424,11 @@ SteamAPICall_t RequestLobbyList()
 
     
     return search_call_api_id;
+}
+
+void RequestLobbyList_OLD()
+{
+    RequestLobbyList();
 }
 
 // filters for lobbies
@@ -453,7 +484,7 @@ void AddRequestLobbyListFilterSlotsAvailable( int nSlotsAvailable )
 // sets the distance for which we should search for lobbies (based on users IP address to location map on the Steam backed)
 void AddRequestLobbyListDistanceFilter( ELobbyDistanceFilter eLobbyDistanceFilter )
 {
-    PRINT_DEBUG("AddRequestLobbyListDistanceFilter\n");
+    PRINT_DEBUG("AddRequestLobbyListDistanceFilter %i\n", eLobbyDistanceFilter);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     
@@ -487,6 +518,11 @@ void AddRequestLobbyListNumericalFilter( const char *pchKeyToMatch, int nValueTo
 	AddRequestLobbyListNumericalFilter(pchKeyToMatch, nValueToMatch, (ELobbyComparison) nComparisonType );
 }
 
+void AddRequestLobbyListSlotsAvailableFilter()
+{
+    
+}
+
 // returns the CSteamID of a lobby, as retrieved by a RequestLobbyList call
 // should only be called after a LobbyMatchList_t callback is received
 // iLobby is of the range [0, LobbyMatchList_t::m_nLobbiesMatching)
@@ -501,12 +537,13 @@ CSteamID GetLobbyByIndex( int iLobby )
     return id;
 }
 
-static void enter_lobby(Lobby *lobby, CSteamID id)
+static bool enter_lobby(Lobby *lobby, CSteamID id)
 {
-    if (get_lobby_member(lobby, id)) return;
+    if (get_lobby_member(lobby, id)) return false;
 
     Lobby_Member *member = lobby->add_members();
     member->set_id(id.ConvertToUint64());
+    return true;
 }
 
 static bool leave_lobby(Lobby *lobby, CSteamID id)
@@ -539,23 +576,35 @@ void Create_pending_lobbies()
             enter_lobby(&lobby, settings->get_local_steam_id());
             lobbies.push_back(lobby);
 
-            LobbyCreated_t data;
-            data.m_eResult = k_EResultOK;
-            data.m_ulSteamIDLobby = lobby.room_id();
-            callback_results->addCallResult(p_c->api_id, data.k_iCallback, &data, sizeof(data));
-            callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
-
-            {
-                LobbyEnter_t data;
-                data.m_ulSteamIDLobby = lobby.room_id();
-                data.m_rgfChatPermissions = 0; //Unused - Always 0
-                data.m_bLocked = false;
-                data.m_EChatRoomEnterResponse = k_EChatRoomEnterResponseSuccess;
+            if (settings->disable_lobby_creation) {
+                LobbyCreated_t data;
+                data.m_eResult = k_EResultFail;
+                data.m_ulSteamIDLobby = 0;
+                callback_results->addCallResult(p_c->api_id, data.k_iCallback, &data, sizeof(data));
                 callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+            } else {
+                LobbyCreated_t data;
+                data.m_eResult = k_EResultOK;
+                data.m_ulSteamIDLobby = lobby.room_id();
+                callback_results->addCallResult(p_c->api_id, data.k_iCallback, &data, sizeof(data));
+                callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+
+                {
+                    LobbyEnter_t data;
+                    data.m_ulSteamIDLobby = lobby.room_id();
+                    data.m_rgfChatPermissions = 0; //Unused - Always 0
+                    if (p_c->eLobbyType == k_ELobbyTypePrivate)
+                        data.m_bLocked = true;
+                    else
+                        data.m_bLocked = false;
+                    data.m_EChatRoomEnterResponse = k_EChatRoomEnterResponseSuccess;
+                    callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+                }
+
+                on_self_enter_leave_lobby(lobby_id, p_c->eLobbyType, false);
+                trigger_lobby_dataupdate(lobby_id, lobby_id, true);
             }
 
-            on_self_enter_leave_lobby(lobby_id, p_c->eLobbyType, false);
-            trigger_lobby_dataupdate(lobby_id, lobby_id, true);
             p_c = pending_creates.erase(p_c);
         } else {
             ++p_c;
@@ -588,6 +637,16 @@ SteamAPICall_t CreateLobby( ELobbyType eLobbyType )
 	return CreateLobby(eLobbyType, 0);
 }
 
+void CreateLobby_OLD( ELobbyType eLobbyType )
+{
+    CreateLobby(eLobbyType);
+}
+
+void CreateLobby( bool bPrivate )
+{
+    CreateLobby(bPrivate ? k_ELobbyTypePrivate : k_ELobbyTypePublic);
+}
+
 // Joins an existing lobby
 // this is an asynchronous request
 // results will be returned by LobbyEnter_t callback & call result, check m_EChatRoomEnterResponse to see if was successful
@@ -598,35 +657,12 @@ SteamAPICall_t JoinLobby( CSteamID steamIDLobby )
     PRINT_DEBUG("JoinLobby %llu\n", steamIDLobby.ConvertToUint64());
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
+    auto pj = std::find_if(pending_joins.begin(), pending_joins.end(), [&steamIDLobby](Pending_Joins const& item) {return item.lobby_id == steamIDLobby;});
+    if (pj != pending_joins.end()) return pj->api_id;
+
     Pending_Joins pending_join;
     pending_join.api_id = callback_results->reserveCallResult();
     pending_join.lobby_id = steamIDLobby;
-    Lobby *lobby = get_lobby(steamIDLobby);
-    bool success = true;
-    if (lobby && lobby->deleted()) {
-        LobbyEnter_t data;
-        data.m_ulSteamIDLobby = lobby->room_id();
-        data.m_rgfChatPermissions = 0; //Unused - Always 0
-        data.m_bLocked = false;
-        data.m_EChatRoomEnterResponse = k_EChatRoomEnterResponseError;
-        auto api = callback_results->addCallResult(data.k_iCallback, &data, sizeof(data));
-        callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
-        
-        return api;
-    }
-
-    if (get_lobby_member(lobby, settings->get_local_steam_id())) {
-        LobbyEnter_t data;
-        data.m_ulSteamIDLobby = lobby->room_id();
-        data.m_rgfChatPermissions = 0; //Unused - Always 0
-        data.m_bLocked = false;
-        data.m_EChatRoomEnterResponse = k_EChatRoomEnterResponseSuccess;
-        auto api = callback_results->addCallResult(data.k_iCallback, &data, sizeof(data));
-        callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
-
-        return api;
-    }
-
     pending_join.joined = std::chrono::high_resolution_clock::now();
     pending_joins.push_back(pending_join);
 
@@ -637,6 +673,11 @@ SteamAPICall_t JoinLobby( CSteamID steamIDLobby )
     return pending_join.api_id;
 }
 
+void JoinLobby_OLD( CSteamID steamIDLobby )
+{
+    JoinLobby(steamIDLobby);
+}
+
 // Leave a lobby; this will take effect immediately on the client side
 // other users in the lobby will be notified by a LobbyChatUpdate_t callback
 void LeaveLobby( CSteamID steamIDLobby )
@@ -644,10 +685,11 @@ void LeaveLobby( CSteamID steamIDLobby )
     PRINT_DEBUG("LeaveLobby\n");
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     PRINT_DEBUG("LeaveLobby pass mutex\n");
-    auto lobby = std::find_if(lobbies.begin(), lobbies.end(), [&steamIDLobby](Lobby const& item) { return item.room_id() == steamIDLobby.ConvertToUint64(); });
-    if (lobbies.end() != lobby) {
+    Lobby *lobby = get_lobby(steamIDLobby);
+    if (lobby) {
         if (!lobby->deleted()) {
             on_self_enter_leave_lobby((uint64)lobby->room_id(), lobby->type(), true);
+            self_lobby_member_data.erase(lobby->room_id());
             if (lobby->owner() != settings->get_local_steam_id().ConvertToUint64()) {
                 PRINT_DEBUG("LeaveLobby not owner\n");
                 leave_lobby(&(*lobby), settings->get_local_steam_id());
@@ -667,7 +709,6 @@ void LeaveLobby( CSteamID steamIDLobby )
                     send_clients_packet(steamIDLobby, message);
                     lobby->set_deleted(true);
                     lobby->set_time_deleted(std::chrono::duration_cast<std::chrono::duration<uint64>>(std::chrono::system_clock::now().time_since_epoch()).count());
-                    //lobbies.erase(lobby);
                 }
             }
         }
@@ -741,12 +782,13 @@ CSteamID GetLobbyMemberByIndex( CSteamID steamIDLobby, int iMember )
 const char *GetLobbyData( CSteamID steamIDLobby, const char *pchKey )
 {
     PRINT_DEBUG("GetLobbyData %llu %s\n", steamIDLobby.ConvertToUint64(), pchKey);
+    if (!pchKey) return "";
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Lobby *lobby = get_lobby(steamIDLobby);
     const char *ret = "";
     if (lobby) {
-        auto result = lobby->values().find(pchKey);
-        if (result != lobby->values().end()) ret = lobby->values().find(pchKey)->second.c_str();
+        auto result = caseinsensitive_find(lobby->values(), pchKey);
+        if (result != lobby->values().end()) ret = result->second.c_str();
     }
 
     PRINT_DEBUG("returned %s\n", ret);
@@ -767,15 +809,24 @@ bool SetLobbyData( CSteamID steamIDLobby, const char *pchKey, const char *pchVal
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     Lobby *lobby = get_lobby(steamIDLobby);
-    if (!lobby || lobby->owner() != settings->get_local_steam_id().ConvertToUint64() || lobby->deleted()) {
+    if (!lobby || lobby->deleted()) {
         return false;
     }
 
-    auto result = lobby->values().find(pchKey);
-    if (result == lobby->values().end() || result->second != std::string(pchValue)) {
-        (*lobby->mutable_values())[pchKey] = pchValue;
-        trigger_lobby_dataupdate(steamIDLobby, steamIDLobby, true);
+    bool changed = true;
+    //callback is always triggered when setlobbydata is called from non owner however no data is actually changed.
+    if (lobby->owner() == settings->get_local_steam_id().ConvertToUint64()) {
+        auto result = caseinsensitive_find(lobby->values(), pchKey);
+        if (result == lobby->values().end()) {
+            (*lobby->mutable_values())[pchKey] = pchValue;
+        } else {
+            if (result->second == std::string(pchValue)) changed = false;
+            (*lobby->mutable_values())[result->first] = pchValue;
+        }
     }
+
+    if (changed)
+        trigger_lobby_dataupdate(steamIDLobby, steamIDLobby, true, 0.005, changed);
 
     return true;
 }
@@ -842,17 +893,27 @@ bool DeleteLobbyData( CSteamID steamIDLobby, const char *pchKey )
 const char *GetLobbyMemberData( CSteamID steamIDLobby, CSteamID steamIDUser, const char *pchKey )
 {
     PRINT_DEBUG("GetLobbyMemberData %s %llu %llu\n", pchKey, steamIDLobby.ConvertToUint64(), steamIDUser.ConvertToUint64());
+    if (!pchKey) return "";
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     struct Lobby_Member *member = get_lobby_member(get_lobby(steamIDLobby), steamIDUser);
     const char *ret = "";
     if (member) {
-        auto result = member->values().find(std::string(pchKey));
-        if (result == member->values().end()) return "";
-        PRINT_DEBUG("GetLobbyMemberData res %s\n", result->second.c_str());
-        ret = result->second.c_str();
+        if (steamIDUser == settings->get_local_steam_id()) {
+            auto result = self_lobby_member_data.find(steamIDLobby.ConvertToUint64());
+            if (result != self_lobby_member_data.end()) {
+                auto value = caseinsensitive_find(result->second, std::string(pchKey));
+                if (value != result->second.end()) {
+                    ret = value->second.c_str();
+                }
+            }
+        } else {
+            auto result = caseinsensitive_find(member->values(), std::string(pchKey));
+            if (result == member->values().end()) return "";
+            ret = result->second.c_str();
+        }
     }
 
-    
+    PRINT_DEBUG("GetLobbyMemberData res %s\n", ret);
     return ret;
 }
 
@@ -871,7 +932,12 @@ void SetLobbyMemberData( CSteamID steamIDLobby, const char *pchKey, const char *
     Lobby_Member *member = get_lobby_member(lobby, settings->get_local_steam_id());
     if (member) {
         if (lobby->owner() == settings->get_local_steam_id().ConvertToUint64()) {
-            (*member->mutable_values())[pchKey] = pchValue;
+            auto result = caseinsensitive_find(member->values(), std::string(pchKey));
+            if (result == member->values().end()) {
+                (*member->mutable_values())[pchKey] = pchValue;
+            } else {
+                (*member->mutable_values())[result->first] = pchValue;
+            }
             trigger_lobby_dataupdate(steamIDLobby, (uint64)member->id(), true);
         } else {
             Lobby_Messages *message = new Lobby_Messages();
@@ -879,9 +945,21 @@ void SetLobbyMemberData( CSteamID steamIDLobby, const char *pchKey, const char *
             (*message->mutable_map())[pchKey] = pchValue;
             send_owner_packet(steamIDLobby, message);
         }
-    }
 
-    
+        {
+            auto result = self_lobby_member_data.find(steamIDLobby.ConvertToUint64());
+            if (result != self_lobby_member_data.end()) {
+                auto value = caseinsensitive_find(result->second, std::string(pchKey));
+                if (value != result->second.end()) {
+                    self_lobby_member_data[steamIDLobby.ConvertToUint64()][value->first] = pchValue;
+                } else {
+                    self_lobby_member_data[steamIDLobby.ConvertToUint64()][pchKey] = pchValue;
+                }
+            } else {
+                self_lobby_member_data[steamIDLobby.ConvertToUint64()][pchKey] = pchValue;
+            }
+        }
+    }
 }
 
 
@@ -961,6 +1039,7 @@ void SetLobbyGameServer( CSteamID steamIDLobby, uint32 unGameServerIP, uint16 un
         lobby->mutable_gameserver()->set_id(steamIDGameServer.ConvertToUint64());
         lobby->mutable_gameserver()->set_ip(unGameServerIP);
         lobby->mutable_gameserver()->set_port(unGameServerPort);
+        lobby->mutable_gameserver()->set_num_update(lobby->gameserver().num_update() + 1);
 
         send_gameservercreated_cb(lobby->room_id(), lobby->gameserver().id(), lobby->gameserver().ip(), lobby->gameserver().port());
         trigger_lobby_dataupdate(steamIDLobby, steamIDLobby, true);
@@ -1024,6 +1103,10 @@ int GetLobbyMemberLimit( CSteamID steamIDLobby )
     return limit;
 }
 
+void SetLobbyVoiceEnabled( CSteamID steamIDLobby, bool bVoiceEnabled )
+{
+    PRINT_DEBUG("SetLobbyVoiceEnabled\n");
+}
 
 // updates which type of lobby it is
 // only lobbies that are k_ELobbyTypePublic or k_ELobbyTypeInvisible, and are set to joinable, will be returned by RequestLobbyList() calls
@@ -1070,7 +1153,7 @@ bool SetLobbyJoinable( CSteamID steamIDLobby, bool bLobbyJoinable )
 
 
 // returns the current lobby owner
-// you must be a member of the lobby to access this
+// you must be a member of the lobby to access this (Mr_Goldberg note: This is a lie)
 // there always one lobby owner - if the current owner leaves, another user will become the owner
 // it is possible (bur rare) to join a lobby just as the owner is leaving, thus entering a lobby with self as the owner
 CSteamID GetLobbyOwner( CSteamID steamIDLobby )
@@ -1078,12 +1161,29 @@ CSteamID GetLobbyOwner( CSteamID steamIDLobby )
     PRINT_DEBUG("GetLobbyOwner %llu\n", steamIDLobby.ConvertToUint64());
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Lobby *lobby = get_lobby(steamIDLobby);
-    CSteamID id = k_steamIDNil;
-    if (lobby) id = (uint64)lobby->owner();
-    
-    return id;
+    if (!lobby || lobby->deleted()) return k_steamIDNil;
+
+    //TODO: might be better to require the lobby info to be at least requested first.
+    return (uint64)lobby->owner();
 }
 
+// asks the Steam servers for a list of lobbies that friends are in
+// returns results by posting one RequestFriendsLobbiesResponse_t callback per friend/lobby pair
+// if no friends are in lobbies, RequestFriendsLobbiesResponse_t will be posted but with 0 results
+// filters don't apply to lobbies (currently)
+bool RequestFriendsLobbies()
+{
+    PRINT_DEBUG("RequestFriendsLobbies\n");
+    RequestFriendsLobbiesResponse_t data = {};
+    callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+    return true;
+}
+
+float GetLobbyDistance( CSteamID steamIDLobby )
+{
+    PRINT_DEBUG("GetLobbyDistance %llu\n", steamIDLobby.ConvertToUint64());
+    return 0.0;
+}
 
 // changes who the lobby owner is
 // you must be the lobby owner for this to succeed, and steamIDNewOwner must be in the lobby
@@ -1137,7 +1237,7 @@ void RunCallbacks()
             PRINT_DEBUG("use lobby: %u, filters: %zu, joinable: %u, type: %u, deleted: %u\n", use, filter_values_copy.size(), l.joinable(), l.type(), l.deleted());
             for (auto & f : filter_values_copy) {
                 PRINT_DEBUG("%s:%s/%i %u %i\n", f.key.c_str(), f.value_string.c_str(), f.value_int, f.is_int, f.eComparisonType);
-                auto value = l.values().find(f.key);
+                auto value = caseinsensitive_find(l.values(), f.key);
                 if (value != l.values().end()) {
                     //TODO: eComparisonType
                     if (!f.is_int) {
@@ -1152,16 +1252,26 @@ void RunCallbacks()
                             }
                         }
                     } else {
-                        int compare_to = stoi(value->second, 0, 0);
-                        PRINT_DEBUG("Compare Values %i %i\n", compare_to, f.value_int);
-                        if (f.eComparisonType == k_ELobbyComparisonEqual) {
-                            if (compare_to == f.value_int) {
-                                PRINT_DEBUG("Equal\n");
-                                //use = use;
-                            } else {
-                                PRINT_DEBUG("Not Equal\n");
-                                use = false;
+                        try {
+                            PRINT_DEBUG("%s\n", value->second.c_str());
+                            int compare_to = 0;
+                            //TODO: check if this is how real steam behaves
+                            if (value->second.size()) {
+                                compare_to = std::stoll(value->second, 0, 0);
                             }
+                            PRINT_DEBUG("Compare Values %i %i\n", compare_to, f.value_int);
+                            if (f.eComparisonType == k_ELobbyComparisonEqual) {
+                                if (compare_to == f.value_int) {
+                                    PRINT_DEBUG("Equal\n");
+                                    //use = use;
+                                } else {
+                                    PRINT_DEBUG("Not Equal\n");
+                                    use = false;
+                                }
+                            }
+                        } catch (...) {
+                            //Same case as if the key is not in the lobby?
+                            use = false;
                         }
                         //TODO: add more comparisons
                     }
@@ -1206,13 +1316,36 @@ void RunCallbacks()
             g->message_sent = send_owner_packet(g->lobby_id, message);
         }
 
+        Lobby *lobby = get_lobby(g->lobby_id);
+        if (lobby && lobby->deleted()) {
+            LobbyEnter_t data;
+            data.m_ulSteamIDLobby = lobby->room_id();
+            data.m_rgfChatPermissions = 0; //Unused - Always 0
+            data.m_bLocked = false;
+            data.m_EChatRoomEnterResponse = k_EChatRoomEnterResponseDoesntExist;
+            callback_results->addCallResult(g->api_id, data.k_iCallback, &data, sizeof(data));
+            callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+            g = pending_joins.erase(g);
+        } else
+
+        if (get_lobby_member(lobby, settings->get_local_steam_id())) {
+            LobbyEnter_t data;
+            data.m_ulSteamIDLobby = lobby->room_id();
+            data.m_rgfChatPermissions = 0; //Unused - Always 0
+            data.m_bLocked = false;
+            data.m_EChatRoomEnterResponse = k_EChatRoomEnterResponseSuccess;
+            callback_results->addCallResult(g->api_id, data.k_iCallback, &data, sizeof(data));
+            callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+            g = pending_joins.erase(g);
+            trigger_lobby_dataupdate((uint64)lobby->room_id(), (uint64)lobby->room_id(), true);
+        } else
+
         if (check_timedout(g->joined, PENDING_JOIN_TIMEOUT)) {
-            bool success = false;
             LobbyEnter_t data;
             data.m_ulSteamIDLobby = g->lobby_id.ConvertToUint64();
             data.m_rgfChatPermissions = 0; //Unused - Always 0
             data.m_bLocked = false;
-            data.m_EChatRoomEnterResponse = success ? k_EChatRoomEnterResponseSuccess : k_EChatRoomEnterResponseError;
+            data.m_EChatRoomEnterResponse = k_EChatRoomEnterResponseDoesntExist;
             callback_results->addCallResult(g->api_id, data.k_iCallback, &data, sizeof(data));
             callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
             g = pending_joins.erase(g);
@@ -1250,7 +1383,7 @@ void Callback(Common_Message *msg)
         if (msg->lobby().owner() != settings->get_local_steam_id().ConvertToUint64() && msg->lobby().appid() == settings->get_local_game_id().AppID()) {
             Lobby *lobby = get_lobby((uint64)msg->lobby().room_id());
             if (!lobby) {
-                unsigned int old_size = lobbies.size();
+                size_t old_size = lobbies.size();
                 lobbies.resize(old_size + 1);
                 lobbies[old_size].set_room_id(msg->lobby().room_id());
                 lobby = &(lobbies[old_size]);
@@ -1280,20 +1413,26 @@ void Callback(Common_Message *msg)
                         if (!member) {
                             if (m.id() == settings->get_local_steam_id().ConvertToUint64()) {
                                 CSteamID id((uint64)lobby->room_id());
-                                auto pd = std::find_if(pending_joins.begin(), pending_joins.end(), [&id](Pending_Joins const& item) { return item.lobby_id == id; });
-                                if (pd != pending_joins.end()) {
-                                    bool success = true;
-                                    LobbyEnter_t data;
-                                    data.m_ulSteamIDLobby = lobby->room_id();
-                                    data.m_rgfChatPermissions = 0; //Unused - Always 0
-                                    data.m_bLocked = false;
-                                    data.m_EChatRoomEnterResponse = success ? k_EChatRoomEnterResponseSuccess : k_EChatRoomEnterResponseError;
-                                    callback_results->addCallResult(pd->api_id, data.k_iCallback, &data, sizeof(data));
-                                    callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
-                                    pending_joins.erase(pd);
+                                auto pd = pending_joins.begin();
+                                while (pd != pending_joins.end()) {
+                                    if (pd->lobby_id == id) {
+                                        bool success = true;
+                                        LobbyEnter_t data;
+                                        data.m_ulSteamIDLobby = lobby->room_id();
+                                        data.m_rgfChatPermissions = 0; //Unused - Always 0
+                                        data.m_bLocked = false;
+                                        data.m_EChatRoomEnterResponse = success ? k_EChatRoomEnterResponseSuccess : k_EChatRoomEnterResponseError;
+                                        callback_results->addCallResult(pd->api_id, data.k_iCallback, &data, sizeof(data));
+                                        callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+                                        pd = pending_joins.erase(pd);
+                                        joined = true;
+                                    } else {
+                                        ++pd;
+                                    }
+                                }
+                                if (joined) {
                                     on_self_enter_leave_lobby((uint64)lobby->room_id(), lobby->type(), false);
                                     trigger_lobby_dataupdate((uint64)lobby->room_id(), (uint64)lobby->room_id(), true);
-                                    joined = true;
                                 }
                             } else {
                                 if (we_are_in_lobby) trigger_lobby_member_join_leave((uint64)lobby->room_id(), (uint64)m.id(), false, true);
@@ -1314,7 +1453,7 @@ void Callback(Common_Message *msg)
                         }
                     }
 
-                    if (((joined) || (we_are_in_lobby && !protobuf_message_equal(lobby->gameserver(), msg->lobby().gameserver()))) && (CSteamID((uint64)msg->lobby().gameserver().id()).IsValid() || msg->lobby().gameserver().ip())) {
+                    if ((joined && msg->lobby().gameserver().num_update()) || (we_are_in_lobby && (lobby->gameserver().num_update() != msg->lobby().gameserver().num_update()))) {
                         send_gameservercreated_cb(lobby->room_id(), msg->lobby().gameserver().id(), msg->lobby().gameserver().ip(), msg->lobby().gameserver().port());
                         trigger_lobby_dataupdate((uint64)lobby->room_id(), (uint64)lobby->room_id(), true);
                     }
@@ -1334,8 +1473,9 @@ void Callback(Common_Message *msg)
             if (lobby->owner() == settings->get_local_steam_id().ConvertToUint64()) {
                 if (msg->lobby_messages().type() == Lobby_Messages::JOIN) {
                     PRINT_DEBUG("LOBBY MESSAGE: JOIN\n");
-                    enter_lobby(lobby, (uint64)msg->source_id());
-                    trigger_lobby_member_join_leave((uint64)lobby->room_id(), (uint64)msg->source_id(), false, true);
+                    if (enter_lobby(lobby, (uint64)msg->source_id())) {
+                        trigger_lobby_member_join_leave((uint64)lobby->room_id(), (uint64)msg->source_id(), false, true, 0.01);
+                    }
                 }
 
                 if (msg->lobby_messages().type() == Lobby_Messages::MEMBER_DATA) {
@@ -1343,7 +1483,13 @@ void Callback(Common_Message *msg)
                     Lobby_Member *member = get_lobby_member(lobby, (uint64)msg->source_id());
                     if (member) {
                         for (auto const &p : msg->lobby_messages().map()) {
-                            (*member->mutable_values())[p.first] = p.second;
+                            PRINT_DEBUG("member data %s:%s\n", p.first.c_str(), p.second.c_str());
+                            auto result = caseinsensitive_find(member->values(), p.first);
+                            if (result == member->values().end()) {
+                                (*member->mutable_values())[p.first] = p.second;
+                            } else {
+                                (*member->mutable_values())[result->first] = p.second;
+                            }
                         }
 
                         trigger_lobby_dataupdate((uint64)lobby->room_id(), (uint64)member->id(), true);
