@@ -1,1 +1,1 @@
-This is the debug experimental build. Note that it creates a huge STEAM_LOG.txt file where the game runs and will probably make the game lag so only use this to debug issues.
+이 빌드는 실험용 디버그 빌드(debug experimental build)입니다. 게임 실행 시 대용량의 STEAM_LOG.txt 파일을 생성하여 게임의 프레임 저하(렉)를 유발할 수 있으므로, 버그 및 문제를 추적하고 디버깅할 때만 사용하십시오.

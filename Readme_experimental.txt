@@ -1,28 +1,16 @@
-This is a build of my emulator that blocks all outgoing connections from the game to non LAN ips and lets you use CPY cracks that use the 
-steam_api dll to patch the exe in memory when the SteamAPI_Init() method is called.
+이 빌드는 게임이 로컬 네트워크(LAN)가 아닌 외부 인터넷 IP로 연결을 시도하는 모든 전송을 차단하는 기능이 추가된 실험용 에뮬레이터입니다. 또한 SteamAPI_Init() 호출 시 메모리 상에서 실행 파일을 패치하는 CPY 방식의 크랙 DLL 로딩을 지원합니다.
 
-To use a CPY style crack just rename the steam_api(64).dll crack to cracksteam_api.dll or cracksteam_api64.dll depending on the original name and replace the steamclient(64) dll with the one from this folder. 
-Then use my emu like you normally would. (Don't forget to put a steam_appid.txt) (If the original steam_api dll is old you must also put a steam_interfaces.txt)
+CPY 방식 크랙과 병용하려면:
+기존 CPY 크랙의 steam_api.dll (또는 steam_api64.dll) 파일 이름을 원래 버전에 맞게 cracksteam_api.dll 또는 cracksteam_api64.dll로 이름을 변경한 뒤, 이 폴더의 에뮬레이터 dll로 교체하십시오. 그 후 평소처럼 에뮬레이터를 적용하시면 됩니다. (이때 steam_appid.txt 파일을 배치하는 것을 잊지 마세요. 스팀 API가 오래된 게임의 경우 steam_interfaces.txt도 필요합니다.)
 
+LAN 전용 통신 기능에 관하여:
+만약 이 외부 인터넷 차단 기능을 비활성화하고 싶다면, steam_api.dll 파일 옆 또는 steam_settings 폴더 내에 disable_lan_only.txt 파일을 생성해 주십시오.
 
-For the LAN only connections feature:
-If for some reason you want to disable this feature create a file named: disable_lan_only.txt beside the steam_api dll or inside the steam_settings folder beside the steam api dll.
+많은 게임들이 원하지 않는 수집기(analytics) 서비스나 외부 불필요한 인터넷 서버와 통신하는 것을 방지하기 위해 마련한 기능입니다. 로컬 네트워크 멀티플레이 성능이나 가상 VPN LAN(표준 사설 대역 10.x.x.x, 192.168.x.x 등을 사용할 경우)에는 악영향을 주지 않고 외부 연결만 선택적으로 차단합니다. 
 
-I noticed a lot of games seem to connect to analytics services and other crap that I hate. 
+주의: 외부 연결이 전면 차단되므로 인터넷망 상의 비공식 서버를 호스팅하거나 인터넷 서버에 직접 접속하는 것은 불가능합니다.
 
-Blocking the game from communicating with online ips without affecting the LAN functionality of my emu is a pain if you try to use a firewall so I made this special build.
-
-In this folder is an experimental build of my emulator with code that hooks a few windows socket functions. It should block all connections from the game to non LAN ips. This means the game should work without any problems for LAN play (even with VPN LAN as long as you use standard LAN ips (10.x.x.x, 192.168.x.x, etc...)
-
-It likely doesn't work for some games but it should work for most of them.
-
-Since this blocks all non LAN connections doing things like hosting a cracked server for people on the internet will not work or connecting to a cracked server that's hosted on an internet ip will not work.
-
-I will likely add this as a config option to the normal build in the future but I want to know if there are any problems first.
-
-Let me know if there are any issues.
-
-All ips except these ranges are blocked:
+허용 대역 (이 대역을 제외한 모든 IP 대역 차단):
 10.0.0.0 - 10.255.255.255
 127.0.0.0 - 127.255.255.255
 169.254.0.0 - 169.254.255.255
@@ -30,6 +18,5 @@ All ips except these ranges are blocked:
 192.168.0.0 - 192.168.255.255
 224.0.0.0 - 255.255.255.255
 
-
-Support for loading any dlls:
-Any files put in the steam_settings\load_dlls\ folder will be loaded automatically using the LoadLibraryA function.
+기타 DLL 로드 기능:
+steam_settings\load_dlls\ 폴더 내에 존재하는 임의의 DLL 파일들은 LoadLibraryA를 통해 에뮬레이터 구동 시 자동으로 동적 링크 및 로드됩니다.

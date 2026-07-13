@@ -1,9 +1,7 @@
-This is a small tool that discovers people playing on the network using my emu and lets you launch your game with parameters that will connect you to their games.
+이 프로그램은 로컬 네트워크 상에서 본 에뮬레이터를 사용하여 플레이 중인 유저들을 탐색하고, 해당 유저의 게임 세션에 즉시 연결되도록 실행 파라미터(인수)를 넘겨 게임을 켜주는 소형 도구입니다.
 
-This is necessary for some games (like stonehearth). It will also let you join games with lobbies that are not public.
+스톤하스(Stonehearth) 같은 일부 게임의 접속이나 공개되어 있지 않은 비공개 로비에 입장할 때 필요합니다.
 
-Steam has something called rich presence (the connect key) that lets games tell your friends what command line parameters to run your game with to join their game.
-Most steam games also let you join lobbies in game without having started the game by starting the game with +connect_lobby <lobby id>.
+스팀에는 친구가 게임에 참가할 수 있는 명령줄 인수(CommandLine parameters)를 전달해 주는 '리치 프레젠스(Rich Presence, connect key)' 기능이 있습니다. 대부분의 스팀 게임들은 게임이 켜져 있지 않은 상태에서도 +connect_lobby <로비 ID> 형태의 인수를 사용해 바로 로비에 참여하는 것을 지원합니다.
 
-Just run this tool and follow the instructions then pick the exe of the game. Make sure that you have installed my emu on the game first and that it works or it won't work.
-
+게임 폴더에 이 에뮬레이터가 먼저 올바르게 적용되어 작동하는지 확인한 뒤, 이 도구를 실행하고 화면의 안내에 따라 해당 게임의 실행 파일(exe)을 선택해 주세요.
