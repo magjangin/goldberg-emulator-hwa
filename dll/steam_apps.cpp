@@ -83,7 +83,16 @@ const char *Steam_Apps::GetAvailableGameLanguages()
             }
             langs = raw;
         } else {
-            langs = settings->get_language();
+            if (!settings->supported_languages.empty()) {
+                std::string raw;
+                for (const auto& lang : settings->supported_languages) {
+                    if (!raw.empty()) raw += ",";
+                    raw += lang;
+                }
+                langs = raw;
+            } else {
+                langs = settings->get_language();
+            }
         }
         loaded = true;
     }

@@ -3,7 +3,11 @@ cd /d "%~dp0"
 rem Put in the base path in which Visual Studio is installed, default would be C:\Program Files (x86)
 
 set VS_Base_Path=C:\Program Files (x86)
+if exist "C:\Program Files\Microsoft Visual Studio\18" set VS_Base_Path=C:\Program Files
+if exist "C:\Program Files\Microsoft Visual Studio\2022" set VS_Base_Path=C:\Program Files
 
+if exist "%VS_Base_Path%\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat" goto vs18
+if exist "%VS_Base_Path%\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars32.bat" goto vs18_bt
 if exist "%VS_Base_Path%\Microsoft Visual Studio\2019\Community\VC\Auxiliary\Build\vcvars32.bat" goto vs2019
 if exist "%VS_Base_Path%\Microsoft Visual Studio\2017\Community\VC\Auxiliary\Build\vcvars32.bat" goto vs2017
 if exist "%VS_Base_Path%\Microsoft Visual Studio 14.0\VC\bin\amd64_x86\vcvarsamd64_x86.bat" goto vs14
@@ -12,6 +16,17 @@ if exist "%VS_Base_Path%\Microsoft Visual Studio\2017\BuildTools\VC\Auxiliary\Bu
 if exist "%VS_Base_Path%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars32.bat" goto vs2022
 if exist "%VS_Base_Path%\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars32.bat" goto vs2022_bt
 if exist ".\sdk_standalone\set_vars32.bat" goto gitlabci
+
+echo Visual Studio not found!
+goto batend
+
+:vs18
+call "%VS_Base_Path%\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat"
+goto batend
+
+:vs18_bt
+call "%VS_Base_Path%\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars32.bat"
+goto batend
 
 :vs2022
 call "%VS_Base_Path%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars32.bat"

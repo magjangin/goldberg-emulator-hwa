@@ -406,7 +406,7 @@ SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToIncl
         AppId_t appid;
         bool available;
         std::string name;
-        if (!settings->getDLC(appid, appid, available, name)) break;
+        if (!settings->getDLC(i, appid, available, name)) break;
         ticket.TicketV4.AppIDs.emplace_back(appid);
     }
 

@@ -53,7 +53,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	GetPrivateProfileStringW(L"SteamClient", L"Exe", NULL, ExeFile, MAX_PATH, CurrentDirectory);
 	GetPrivateProfileStringW(L"SteamClient", L"ExeRunDir", NULL, ExeRunDir, MAX_PATH, CurrentDirectory);
 	GetPrivateProfileStringW(L"SteamClient", L"ExeCommandLine", NULL, ExeCommandLine, 4096, CurrentDirectory);
-	GetPrivateProfileStringW(L"SteamClient", L"AppId", NULL, AppId, sizeof(AppId), CurrentDirectory);
+	GetPrivateProfileStringW(L"SteamClient", L"AppId", NULL, AppId, sizeof(AppId) / sizeof(AppId[0]), CurrentDirectory);
 
 	if (AppId[0]) {
 		SetEnvironmentVariableW(L"SteamAppId", AppId);
@@ -116,8 +116,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	DWORD keyType = REG_SZ;
 	WCHAR OrgSteamCDir[MAX_PATH] = { 0 };
 	WCHAR OrgSteamCDir64[MAX_PATH] = { 0 };
-	DWORD Size1 = MAX_PATH;
-	DWORD Size2 = MAX_PATH;
+	DWORD Size1 = sizeof(OrgSteamCDir);
+	DWORD Size2 = sizeof(OrgSteamCDir64);
 	if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, KEY_ALL_ACCESS, &Registrykey) == ERROR_SUCCESS)
 	{
 		orig_steam = true;
@@ -141,13 +141,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	{
 		// Before saving to the registry check again if the path was valid and if the file exist
 		if (GetFileAttributesW(ClientPath) != INVALID_FILE_ATTRIBUTES) {
-			RegSetValueExW(Registrykey, L"SteamClientDll", NULL, REG_SZ, (LPBYTE)ClientPath, (DWORD)(lstrlenW(ClientPath) * sizeof(WCHAR)) + 1);
+			RegSetValueExW(Registrykey, L"SteamClientDll", NULL, REG_SZ, (LPBYTE)ClientPath, (DWORD)(lstrlenW(ClientPath) + 1) * sizeof(WCHAR));
 		}
 		else {
 			RegSetValueExW(Registrykey, L"SteamClientDll", NULL, REG_SZ, (LPBYTE)"", 0);
 		}
 		if (GetFileAttributesW(Client64Path) != INVALID_FILE_ATTRIBUTES) {
-			RegSetValueExW(Registrykey, L"SteamClientDll64", NULL, REG_SZ, (LPBYTE)Client64Path, (DWORD)(lstrlenW(Client64Path) * sizeof(WCHAR)) + 1);
+			RegSetValueExW(Registrykey, L"SteamClientDll64", NULL, REG_SZ, (LPBYTE)Client64Path, (DWORD)(lstrlenW(Client64Path) + 1) * sizeof(WCHAR));
 		}
 		else {
 			RegSetValueExW(Registrykey, L"SteamClientDll64", NULL, REG_SZ, (LPBYTE)"", 0);

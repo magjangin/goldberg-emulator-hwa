@@ -1,64 +1,63 @@
-# Goldberg Steam Emulator
+# Goldberg Steam Emulator (골드버그 스팀 에뮬레이터)
 
-This is a steam emulator that emulates steam online features on a LAN. It works on both Linux and Windows. For a readme on how to use it see: [The Release Readme](Readme_release.txt)
+이 프로그램은 로컬 네트워크(LAN) 상에서 스팀의 온라인 기능을 에뮬레이트하는 스팀 에뮬레이터입니다. 리눅스와 윈도우 모두에서 작동합니다. 사용법에 대한 자세한 안내는 [릴리즈 리드미](Readme_release.txt)를 참조하세요.
 
-You replace the steam api .dll or .so with mine (for complete steps see the [Release Readme](Readme_release.txt)) and then you can put steam in the trash and play your games either in single player on on LAN without steam (Assuming the games have no DRM and use Steam for online).
+게임의 원래 `steam_api.dll` 또는 `steam_api64.dll` (`libsteam_api.so` on 리눅스) 파일을 이 에뮬레이터 파일로 교체하면 (자세한 단계는 [릴리즈 리드미](Readme_release.txt) 참조) 스팀 없이도 로컬 네트워크나 싱글 플레이어로 게임을 즐길 수 있습니다. (단, 게임에 스팀 이외의 다른 DRM이 없고 멀티플레이어 등에 스팀 API를 사용하는 경우에 한함)
 
-If you are a game developper and made the mistake of depending too much on the steam api and want to release of version of your game without it and don't want to rewrite your game, this is for you. It is licenced LGPLv3+ so the only source code you need to publish is the source code of this emulator (and only if you make modification to it).
+게임 개발자 중에서 스팀 API에 너무 많이 의존하여 개발했고 스팀 없이 독립된 버전을 출시하고 싶으나 코드를 재작성하고 싶지 않은 경우, 이 에뮬레이터가 유용할 것입니다. 이 프로그램은 LGPLv3+ 라이선스를 따르므로, 에뮬레이터 소스 코드를 수정하지 않는 한 게임의 소스 코드를 공개할 필요는 없습니다. (이 에뮬레이터의 소스 코드를 수정하는 경우에만 수정한 소스 코드를 공개해야 합니다.)
 
-## How to use
+## 사용 방법
 
-Replace the steam_api(64).dll (libsteam_api.so on linux) from the game with mine. For linux make sure that if the original api is 32 bit you use a 32 bit build and if it's 64 bit you use a 64 bit build.
+1. 게임 폴더 내의 기존 `steam_api.dll` (또는 `steam_api64.dll`, 리눅스의 경우 `libsteam_api.so`) 파일을 이 에뮬레이터로 교체합니다. 리눅스의 경우 기존 API가 32비트이면 32비트 빌드를, 64비트이면 64비트 빌드를 사용해야 합니다.
+2. 에뮬레이터 라이브러리 바로 옆에 게임의 AppID가 적힌 `steam_appid.txt` 파일을 배치합니다. (이미 존재한다면 그대로 둡니다.)
+3. 만약 게임의 원본 `steam_api.dll` 파일이 2016년 5월 이전 파일인 경우(윈도우 속성 -> 디지털 서명 -> 타임스탬프에서 확인 가능), 게임이 작동하지 않으면 에뮬레이터 라이브러리 옆에 `steam_interfaces.txt` 파일을 추가해야 할 수 있습니다. 이 파일은 레포지토리의 `scripts` 폴더 내 리눅스 스크립트를 사용하여 생성할 수 있습니다.
 
-Put a steam_appid.txt file that contains the appid of the game right beside it if there isn't one already.
+자세한 내용은 [릴리즈 리드미](Readme_release.txt)를 확인하세요.
 
-If your game has an original steam_api(64).dll or libsteam_api.so older than may 2016 (On windows: Properties->Digital Signatures->Timestamp) you might have to add a steam_interfaces.txt beside my emulator library if the game isn't working. There is a linux script to generate it in the scripts folder of this repo.
+## 바이너리 다운로드
 
-For more information see: [The Release Readme](Readme_release.txt)
+리눅스 및 윈도우용 최신 git 빌드는 [Gitlab 페이지 웹사이트](https://mr_goldberg.gitlab.io/goldberg_emulator/)에서 다운로드할 수 있으며, 안정 릴리즈는 본 레포지토리의 [릴리즈 섹션](https://gitlab.com/Mr_Goldberg/goldberg_emulator/releases)에서 다운로드할 수 있습니다.
 
-## Download Binaries
+## 기여 (Contributions)
 
-You can download the latest git builds for Linux and Windows on [the Gitlab pages website](https://mr_goldberg.gitlab.io/goldberg_emulator/) and the stable releases in the [release section](https://gitlab.com/Mr_Goldberg/goldberg_emulator/releases) of this repo.
+이 코드를 오픈 소스로 공개한 가장 큰 이유 중 하나는 기여를 받기 위해서입니다. 실험적인(experimental) 기능과 관련된 코드가 아니라면 리눅스와 윈도우 모두에서 작동해야 합니다. 
 
-## Contributions
+에뮬레이터에서는 특정 게임을 실행하기 위해 예외 처리를 하는 것보다 실제 스팀의 동작과 동일하게 정밀하게 구현하는 것이 더 중요합니다. 부정확한 동작은 일시적으로 한 게임을 고칠 수는 있으나 다른 많은 게임들을 고장 나게 만들 수 있기 때문입니다.
 
-One of the reasons I made this code open source is because I want contributions. Unless your code is related to the experimental stuff it needs to work on both Linux and Windows. Having accurate behavior is more important than making games work. Having inaccurate behavior might fix one game but it will break others.
-
-## Matrix Channel
+## 매트릭스 채널
 
 [#goldberg:matrix.org](https://matrix.to/#/#goldberg:matrix.org)
 
-## Building
+## 빌드 방법
 
-Dependencies: protobuf-lite
+의존성: protobuf-lite
 
-#### Linux
-Install protobuf-lite (the dev package) and protoc (or protobuf-compiler or whatever it's called in your distro) using your package manager.
+### 리눅스 (Linux)
+패키지 관리자를 사용하여 `protobuf-lite` (개발용 dev 패키지)와 `protoc` (또는 `protobuf-compiler`)를 설치합니다.
 
-Then do: `make`
-
-And it will build the release build (Don't forget to to add something like `-j8` if your computer isn't a piece of shit and you want it to build at a decent speed).
-
-To build the debug build: `make debug`
-
-My makefile sucks so you might need to do: `make clean` if you want to build the debug build after building the release build or the opposite.
-
-For my release build I build it on steamOS using the `build_steamos.sh` script. For it to work you need a x86 version of protobuf installed to: `../protobuf/prefix_x86/` and a x64 version installed to: `../protobuf/prefix/`
-
-#### Windows
-
-The first thing you should do is install git for windows. [Git for Windows](https://git-scm.com/download/win)
-
-Then install visual studio build tools: [Microsoft Build tools](https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&rel=16) (Make sure you install the C++ build tools. Just select `C++ build tools` in the installer and press install.)
-
-
-Create a new folder somewhere on your computer.
-
-Go in that folder then right-click open the git command prompt. (Right click in folder->Git Bash Here)
-
-Run the commands:
-
+그 후 터미널에서 다음 명령을 실행합니다:
+```bash
+make
 ```
+이 명령은 릴리즈 빌드를 생성합니다. (더 빠른 빌드를 위해 CPU 스레드 수에 맞게 `-j8` 등과 같은 옵션을 추가하는 것을 권장합니다.)
+
+디버그 빌드를 생성하려면 다음 명령을 실행합니다:
+```bash
+make debug
+```
+이 레포지토리의 Makefile이 단순하므로, 릴리즈 빌드 후 디버그 빌드를 하거나 그 반대의 경우 `make clean`을 먼저 해주는 것이 좋습니다.
+
+공식 릴리즈 빌드는 SteamOS에서 `build_steamos.sh` 스크립트를 사용하여 빌드됩니다. 빌드를 진행하려면 32비트(x86) 버전의 protobuf가 `../protobuf/prefix_x86/`에, 64비트(x64) 버전이 `../protobuf/prefix/`에 설치되어 있어야 합니다.
+
+### 윈도우 (Windows)
+
+1. 먼저 윈도우용 Git을 설치합니다. [Git for Windows](https://git-scm.com/download/win)
+2. 비주얼 스튜디오 빌드 도구를 설치합니다: [Microsoft Build tools](https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=BuildTools&rel=16) (C++ 빌드 도구를 선택하고 설치해야 합니다.)
+3. 컴퓨터의 임의의 위치에 새 폴더를 만듭니다.
+4. 해당 폴더에서 마우스 우클릭을 하고 `Git Bash Here`를 클릭하여 터미널을 엽니다.
+5. 다음 명령을 실행합니다:
+
+```bash
 git clone https://github.com/Microsoft/vcpkg
 cd vcpkg
 ./bootstrap-vcpkg.bat
@@ -69,50 +68,47 @@ git clone https://gitlab.com/Mr_Goldberg/goldberg_emulator.git
 cd goldberg_emulator
 ```
 
-This should build and install all the dependencies and clone the repo. Some commands like the bootstrap-vcpkg.bat and vcpkg install might take a while.
+이 과정은 의존성을 빌드 및 설치하고 에뮬레이터 저장소를 클론합니다. `bootstrap-vcpkg.bat`과 `vcpkg install` 명령은 시간이 다소 걸릴 수 있습니다.
 
+- 실험적인 기능을 포함한 디버그 빌드를 하려면 `build_win_debug_experimental.bat`을 실행합니다.
+- 일반 릴리즈 버전을 빌드하려면 `build_win_release.bat`을 실행합니다.
 
-Then to build the debug experimental version run: `build_win_debug_experimental.bat`
+만약 protobuf 디렉터리를 변경하고 싶다면 `build_set_protobuf_directories.bat` 파일을 편집할 수 있습니다.
 
-To build the release version run: `build_win_release.bat`
-
-If for some reason you want to set the protobuf directories to something different you can edit: `build_set_protobuf_directories.bat`
-
-##### Pulling the latest code
-
-Go in the goldberg_emulator folder then right-click open the git command prompt. (Right click in folder->Git Bash Here)
-
-Run the command:
-```
+#### 최신 코드로 업데이트하기
+저장소 폴더에서 터미널을 열고 다음 명령을 실행합니다:
+```bash
 git pull
 ```
 
-## Building using CMake
+---
 
-The following targets are included withing the CMake configuration for this project:
-- Shared Libraries:
-  - steam_api
-  - steamclient
-  - steamnetworkingsockets
-- Executables:
-  - lobby_connect
-  - generate_interfaces
+## CMake를 사용한 빌드
 
-While all targets are included for all platforms/build variants, there are a couple of points to note:
-- All targets are supported for All Windows (x64 and x86) platform/build variant combinations
-- Build all inclusion of 'steamclient' and 'steamnetworkingsockets' is disabled for All Linux/WSL platforms (the targets code does currently not support these platforms)
-- Experimental build variants will fail on Linux/WSL platforms (this is due to the code of the target experimental 'steam_api' variant not supporting these platforms)
+CMake 구성에는 다음과 같은 타겟들이 포함되어 있습니다:
+- 공유 라이브러리(Shared Libraries):
+  - `steam_api`
+  - `steamclient`
+  - `steamnetworkingsockets`
+- 실행 파일(Executables):
+  - `lobby_connect`
+  - `generate_interfaces`
 
-The CMake configuration for this project also includes install support. Installing the project will result in a cleaner set of output files (than the raw build files) and will copy over the appropriate readmes, tools and other support files from the projects directory.
-This install is structured as followed:
+참고 사항:
+- 모든 타겟은 윈도우 플랫폼(x64, x86) 및 모든 빌드 설정에서 빌드할 수 있습니다.
+- 리눅스/WSL 환경에서는 `steamclient`와 `steamnetworkingsockets` 타겟 빌드가 기본적으로 비활성화되어 있습니다. (해당 플랫폼의 코드 지원 미비)
+- 리눅스/WSL 환경에서는 실험적인 `steam_api` 타겟 빌드가 실패할 수 있습니다. (마찬가지로 리눅스 지원 미비)
+
+CMake를 이용하여 설치(`install`)를 진행하면 빌드 원본 파일보다 정리된 출력물을 얻을 수 있고, 게임 폴더에 바로 적용할 수 있는 리드미, 도구, 예제 파일 등이 함께 복사됩니다.
+설치 구조는 다음과 같습니다:
 ```
 + install-folder
 |- (lib)steam_api(64).[dll|so]
 |- (lib)steamclient(64).[dll|so]
 |- (lib)steamnetworkingsockets(64).[dll|so]
 |- Readme_release.txt
-|- Readme_debug.txt // Only for debug build's
-|- Readme_experimental.txt // Only for experimental build's
+|- Readme_debug.txt // 디버그 빌드 시에만 포함
+|- Readme_experimental.txt // 실험적 빌드 시에만 포함
 |- steam_appid.EDIT_AND_RENAME.txt
 |- steam_interfaces.EXAMPLE.txt
 |+ lobby_connect
@@ -124,232 +120,164 @@ This install is structured as followed:
  |- find_interfaces.sh
  |- Readme_generate_interfaces.txt
 |+ steam_settings.EXAMPLE
- |- ... // steam_settings example files
+ |- ... // steam_settings 예제 파일들
 ```
-Note that if no `CMAKE_INSTALL_PREFIX` define is set for CMake generation (or another method of setting a custom installation directory is used) the default OS specific install directories will be used, these are:
-- On Windows `c:/Program Files/${PROJECT_NAME}`
-- On Linux `/usr/local`
+만약 CMake 생성 시 `CMAKE_INSTALL_PREFIX` 경로를 지정하지 않으면, OS 기본 디렉터리에 복사됩니다:
+- 윈도우: `c:/Program Files/${PROJECT_NAME}`
+- 리눅스: `/usr/local`
 
-Please see the ['Change the installation directory'](#change-the-installation-directory) section of this readme for more information.
+자세한 내용은 [설치 디렉터리 변경](#설치-디렉터리-변경) 섹션을 참조하십시오.
 
-### Windows
+### 윈도우 (Windows)
 
-#### Prerequisistes
-- Visual Studio 2019 Installed or Build Tools for Visual Studio 2019
-  - Can both be obtained here: https://visualstudio.microsoft.com/downloads/
-  - (Optional) If you are planning to use Visual Studio make sure you include the following workloads during installation:
-    - 'Desktop Development with C++'
-    - 'C++ CMake tools for Windows' (Optional of the 'Desktop Development with C++' workload)
-    - (Optional) If you want build for Linux from Visual studio also include the 'Linux development with C++' workload.
-- CMake ^3.6
-  - Can be obtained here: https://cmake.org/download/
+#### 사전 요구사항 (Prerequisites)
+- Visual Studio 2019 이상 (또는 Build Tools for Visual Studio 2019/2022/2026)
+  - 다운로드: https://visualstudio.microsoft.com/downloads/
+  - 비주얼 스튜디오 설치 시 반드시 포함되어야 할 워크로드:
+    - 'C++를 사용한 데스크톱 개발' (Desktop Development with C++)
+    - '윈도우용 C++ CMake 도구' (C++ CMake tools for Windows)
+- CMake 3.6 이상
+  - 다운로드: https://cmake.org/download/
 - VCPKG
-  - Can be downloaded here: https://github.com/microsoft/vcpkg/archive/master.zip
-  - (Optional) For ease of use I advise you to extract the contents of this zip (the vcpkg-master folder) along side your goldberg_emulator folder and rename the vcpkg-master folder to just vcpkg, resulting in the following folder structure:
+  - 다운로드: https://github.com/microsoft/vcpkg/archive/master.zip
+  - 압축을 풀어 `goldberg_emulator` 폴더 바로 옆에 `vcpkg`라는 이름으로 폴더를 배치하는 것이 편합니다.
   ```
-  + some-top-level-folder
+  + 상위 폴더
   |- vcpkg
   |- goldberg_emulator
   ```
-  - Can be installed by running the `bootstrap-vcpkg.bat` from the installation folder
-- protobuf ^3.1 && protobuf compiler
-  - Can be installed (via VCPKG) by running `vcpkg install protobuf --triplet x64-windows-static && vcpkg install protobuf --triplet x86-windows-static`
-  - Alternatively you can try to compile them from the source, for instructions see: https://github.com/protocolbuffers/protobuf )
+  - 폴더에서 `bootstrap-vcpkg.bat`을 실행하여 설치합니다.
+- protobuf 3.1 이상 및 protobuf compiler
+  - vcpkg에서 다음 명령을 실행하여 설치합니다:
+    `vcpkg install protobuf --triplet x64-windows-static && vcpkg install protobuf --triplet x86-windows-static`
 
-#### Generate and Build using Visual Studio 2019
-This repo includes a CMakeSettings.json file which contains the configurations for the following target platforms and build variants:
-- Windows-x64-Release
-- Windows-x64-Debug
-- Windows-x86-Release
-- Windows-x86-Debug
-- Windows-x64-ExperimentalRelease
-- Windows-x64-ExperimentalDebug
-- Windows-x86-ExperimentalRelease
-- Windows-x86-ExperimentalDebug
-- Linux-x64-Release
-- Linux-x64-Debug
-- Linux-x86-Release
-- Linux-x86-Debug
-- Linux-x64-ExperimentalRelease
-- Linux-x64-ExperimentalDebug
-- Linux-x86-ExperimentalRelease
-- Linux-x86-ExperimentalDebug
-- WSL-x64-Release
-- WSL-x64-Debug
-- WSL-x86-Release
-- WSL-x86-Debug
-- WSL-x64-ExperimentalRelease
-- WSL-x64-ExperimentalDebug
-- WSL-x86-ExperimentalRelease
-- WSL-x86-ExperimentalDebug
+#### Visual Studio를 이용한 빌드
+본 저장소에는 다양한 타겟 플랫폼 및 빌드 변형을 포함하는 `CMakeSettings.json` 파일이 포함되어 있습니다. Visual Studio에서 `goldberg_emulator` 폴더를 열면 해당 구성들이 자동으로 감지 및 로드됩니다.
 
-These configurations should be automatically loaded when opening the goldberg_emulator folder in Visual Studio.
-For more information on how to use these configurations (and CMake project in Visual Studio in general) please see:
-https://docs.microsoft.com/en-us/cpp/build/cmake-projects-in-visual-studio?view=vs-2019
+상세한 이용 방법은 Microsoft 가이드를 참조하세요:
+https://docs.microsoft.com/ko-kr/cpp/build/cmake-projects-in-visual-studio?view=vs-2019
 
-Visual Studio builds for Windows and WSL configurations from will be outputted to the following folder:
-`${projectDir}\out\${workspaceHash}\build\<configuration name>`
+빌드 출력물은 다음 폴더에 생성됩니다:
+`${projectDir}\out\${workspaceHash}\build\<설정 이름>`
 
-You can also opt to install directly from Visual Studio. Visual Studio installs for Windows configurations from will be outputted to the following folder:
-`${projectDir}\out\install\<configuration name>`
+Visual Studio 내에서 다이렉트로 설치(Install)를 진행하는 경우 출력 위치는 다음과 같습니다:
+`${projectDir}\out\install\<설정 이름>`
 
-While using these configurations are a couple of points to note:
-- If you installed VCPKG into a different folder you might need to update the 'cmakeToolchain' field for each Windows configuration in the CMakeSettings.json to reflect the new VCPKG folder location
-- Linux build configurations require a connection to a target Linux system in order to work, more information on how to set this up can be found here:
-  https://docs.microsoft.com/en-us/cpp/linux/connect-to-your-remote-linux-computer?view=vs-2019
-- WSL build configurations require a Windows Subsystem Linux to be installed:
-  https://docs.microsoft.com/en-us/cpp/linux/connect-to-your-remote-linux-computer?view=vs-2019#connect-to-wsl
-- Both the Linux build system and the WSL instance require the same prerequisites as a found in the 'Building using CMake - Linux' section below
-- Direct installation of the project from Visual Studio is currently only supported for Windows build configuration due to limited support for remote install in Visual Studio.
+#### 명령줄(CLI)에서 생성 및 빌드 (NMake/Ninja)
 
-#### Generate x64
-```
-call "<Path to Microsoft Visual Studio Installation Folder>\2019\VC\Auxiliary\Build\vcvars64.bat"
-cd "<build folder>"
-cmake "<goldberg_emulator src folder>" -DVCPKG_TARGET_TRIPLET:STRING="x64-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="<vcpkg installation folder>\scripts\buildsystems\vcpkg.cmake"
+##### x64 생성
+```cmd
+call "<비주얼 스튜디오 설치 경로>\VC\Auxiliary\Build\vcvars64.bat"
+cd "<빌드 폴더>"
+cmake "<저장소 소스 경로>" -DVCPKG_TARGET_TRIPLET:STRING="x64-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="<vcpkg 설치 경로>\scripts\buildsystems\vcpkg.cmake"
 ```
 
-Note that if you are using  the Build Tools for Visual Studio 2019 the path to the vcvars64.bat is slightly diffrent:
-```
-call "<Path to Build Tools for Visual Studio 2019 Installation Folder>\2019\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
-```
-
-#### Build x64
-```
-call "<Path to Microsoft Visual Studio Installation Folder>\2019\VC\Auxiliary\Build\vcvars64.bat"
-cd "<build folder>"
+##### x64 빌드
+```cmd
+cd "<빌드 폴더>"
 nmake
 ```
 
-#### Install x64
-```
-call "<Path to Microsoft Visual Studio Installation Folder>\2019\VC\Auxiliary\Build\vcvars64.bat"
-cd "<build folder>"
+##### x64 설치
+```cmd
+cd "<빌드 폴더>"
 nmake install
 ```
 
-#### Generate x86
-```
-call "<Path to Microsoft Visual Studio Installation Folder>\2019\VC\Auxiliary\Build\vcvars86.bat"
-cd "<build folder>"
-cmake "<goldberg_emulator src folder>" -DVCPKG_TARGET_TRIPLET:STRING="x86-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="<vcpkg installation folder>\scripts\buildsystems\vcpkg.cmake"
-```
-
-Note that if you are using  the Build Tools for Visual Studio 2019 the path to the vcvars86.bat is slightly different:
-```
-call "<Path to Build Tools for Visual Studio 2019 Installation Folder>\2019\BuildTools\VC\Auxiliary\Build\vcvars86.bat"
+##### x86 생성
+```cmd
+call "<비주얼 스튜디오 설치 경로>\VC\Auxiliary\Build\vcvars86.bat" (또는 vcvars32.bat)
+cd "<빌드 폴더>"
+cmake "<저장소 소스 경로>" -DVCPKG_TARGET_TRIPLET:STRING="x86-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="<vcpkg 설치 경로>\scripts\buildsystems\vcpkg.cmake"
 ```
 
-#### Build x86
-```
-call "<Path to Microsoft Visual Studio Installation Folder>\2019\VC\Auxiliary\Build\vcvars86.bat"
-cd "<build folder>"
+##### x86 빌드 및 설치
+```cmd
 nmake
-```
-
-#### Install x86
-```
-call "<Path to Microsoft Visual Studio Installation Folder>\2019\VC\Auxiliary\Build\vcvars86.bat"
-cd "<build folder>"
 nmake install
 ```
 
-### Linux
+---
 
-#### Prerequisistes
-- Compile tools
-  - Can usually be obtained via your distro's package manager (e.g. on ubuntu: `sudo apt install build-essential`)
-- Cmake ^3.6
-  - Can usually be obtained via your distro's package manager (e.g. on ubuntu: `sudo apt install cmake`)
-- protobuf ^3.1 && protobuf compiler 
-  - Can usually be obtained via your distro's package manager (e.g. on ubuntu(^disco): `sudo apt install libprotobuf-dev protobuf-compiler`)
-  - Alternatively you can try to compile them from the source, for instructions see: https://github.com/protocolbuffers/protobuf )
+### 리눅스 (Linux)
 
-#### Generate x64/x86
-```
-cd "<build folder>"
-cmake "<goldberg_emulator src folder>"
-```
+#### 사전 요구사항
+- 컴파일 도구 (우분투 예시: `sudo apt install build-essential`)
+- CMake 3.6 이상 (우분투 예시: `sudo apt install cmake`)
+- protobuf 3.1 이상 및 protoc 컴파일러 (우분투 예시: `sudo apt install libprotobuf-dev protobuf-compiler`)
 
-#### Build
-```
-cd "<build folder>"
+#### 생성 및 빌드
+```bash
+cd "<빌드 폴더>"
+cmake "<저장소 소스 경로>"
 make
-```
-
-#### Install
-```
-cd "<build folder>"
 make install
 ```
 
-### Additional CMake Related Options
+---
 
-#### Change the target build system
-To set the generator, append `-G "<Generator Name>"` e.g.
-```
+### 추가 CMake 관련 옵션
+
+#### 타겟 빌드 시스템 변경 (Generator)
+기본 생성기 이외에 Ninja 등을 사용하려면 `-G "<생성기 이름>"` 옵션을 추가합니다.
+```bash
 cmake .. -G "Ninja" -DVCPKG_TARGET_TRIPLET:STRING="x64-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="..\vcpkg\scripts\buildsystems\vcpkg.cmake"
 ```
-#### Change the target build type
-To set the build type, append `-DCMAKE_BUILD_TYPE:STRING="<Build Type>"` e.g.
-```
+
+#### 빌드 타입 변경
+빌드 구성을 설정하려면 `-DCMAKE_BUILD_TYPE:STRING="<빌드 타입>"` 옵션을 추가합니다.
+```bash
 cmake .. -DVCPKG_TARGET_TRIPLET:STRING="x64-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="..\vcpkg\scripts\buildsystems\vcpkg.cmake" -DCMAKE_BUILD_TYPE:STRING="RelWithDebInfo"
 ```
 
-#### Enable the experimental build
-To set the experimental build, append `-DEMU_EXPERIMENTAL_BUILD:BOOL=ON` e.g.
-```
+#### 실험적 빌드 활성화
+실험적 에뮬레이터 빌드를 진행하려면 `-DEMU_EXPERIMENTAL_BUILD:BOOL=ON` 옵션을 추가합니다.
+```bash
 cmake .. -DVCPKG_TARGET_TRIPLET:STRING="x64-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="..\vcpkg\scripts\buildsystems\vcpkg.cmake" -DEMU_EXPERIMENTAL_BUILD:BOOL=ON
 ```
 
-#### Build with the ninja build system
-To build a cmake config generated with Ninja:
-```
-cd "<build folder>"
+#### Ninja 빌드 시스템 사용
+Ninja 생성기로 만들어진 설정을 빌드하려면 다음을 입력합니다:
+```bash
+cd "<빌드 폴더>"
 ninja
 ```
 
-#### Change the installation directory
-To use a custom installation direction, append `-DCMAKE_INSTALL_PREFIX:STRING="<Custom Installation Directory>"` e.g.
-```
+#### 설치 디렉터리 변경
+출력 및 패키징 설치 경로를 임의로 설정하려면 `-DCMAKE_INSTALL_PREFIX:STRING="<설정 경로>"` 옵션을 추가합니다.
+```bash
 cmake .. -DCMAKE_INSTALL_PREFIX:STRING="./install/" -DVCPKG_TARGET_TRIPLET:STRING="x64-windows-static" -DCMAKE_TOOLCHAIN_FILE:STRING="..\vcpkg\scripts\buildsystems\vcpkg.cmake" -DCMAKE_BUILD_TYPE:STRING="RelWithDebInfo"
 ```
+명령줄 생성이 아닌 빌드 도구 자체에서 덮어쓰고 싶다면 다음 명령을 사용합니다:
+- 윈도우: `nmake install prefix="<설정 경로>"`
+- 리눅스: `make DESTDIR="<설정 경로>" install`
 
-If you do not want to preset the installation directory during the generation step you can also use a build tool or OS specific overwrite, some examples of this are:
-- On Windows `nmake install prefix="<Custom Installation Directory>"`
-- On Linux `make DESTDIR="<Custom Installation Directory>" install`
+---
 
-## Design Choices / FAQ
+## 디자인 선택 / 자주 묻는 질문 (FAQ)
 
-##### Why are there no ini files like all the other Steam Emulators?
+##### 왜 다른 스팀 에뮬레이터처럼 ini 파일이 없나요?
+기존 스팀 에뮬레이터들이 모든 설정을 게임별로 하나의 ini 파일에 욱여넣는 방식을 저는 그다지 좋아하지 않습니다. 게임별로 다르게 설정해야 하는 항목은 오직 AppID, DLC, 모드 정보, 인터페이스 버전 등 해당 게임에 종속된 스펙뿐이어야 합니다.
 
-I think that the way other steam emulators have an ini when you set everything on a per game setting is dumb. The only things that should be set on a per game setting is the things that are specific to that game like the appid, DLC, mods, interface versions, etc...
+대신 플레이어의 닉네임(Name) 같은 개인 설정은 시스템 전체의 공통 경로에 저장되어야 합니다. 친구들과 로컬 랜(LAN)으로 멀티를 하기 위해 매번 복사해 주는 모든 게임 폴더 내 ini 마다 일일이 이름을 변경해 줘야 하는 것은 지독하게 귀찮은 일입니다.
 
-The rest like your name should be set in a global place because I don't like having to set every fucking name of everyone in an ini for every game I copy to people when I want to copy them games to play on my LAN.
+이 에뮬레이터는 한 번 설정해 두고 게임을 다른 사람에게 복사해도, 복사받은 사람이 어떠한 세팅도 바꿀 필요가 없도록 개발되었습니다.
 
-My emu is made in a way that you can just install it on a game and then copy the game to people and they don't have to change anything.
+설정 항목마다 개별적인 파일로 분리되어 있는 점이 난잡해 보일 수 있으나, 컴퓨터 파일 시스템 자체가 하나의 훌륭한 계층적 데이터베이스 역할을 하기 때문에 이것이 코드 관리와 수동 설정 및 스크립팅에 있어 훨씬 직관적이고 다루기 쉽습니다.
 
-I agree that the fact that I have multiple files might be dumb but it's actually not. Your filesystem is a database so why would you have to replicate that by making one config file when you can just have many. It's a lot easier to manage coding wise.
+##### 윈도우 버전과 리눅스 버전 사이에 차이가 있나요?
+일반적인 기능과 동작 방식에 있어서는 윈도우와 리눅스 버전의 차이가 없습니다. 다만 윈도우 버전은 윈도우 OS의 특수성에 맞춤화된 일부 실험적 기능(예: 오버레이 훅 등)이 추가된 실험적 빌드를 추가로 지원합니다.
 
-##### Is there any difference between the Windows and Linux versions?
+##### 실험적(experimental) 버전은 무엇인가요?
+실험적 버전에서 추가로 구현하고 시도하는 부분에 대해서는 [실험적 리드미](Readme_experimental.txt)를 참조해 주세요.
 
-There is no difference in functionality between the normal windows version and the linux version. Windows has a experimental build which has features that only makes sense on windows. 
+##### 이것은 불법인가요?
+이 프로그램은 Wine이나 일반적인 콘솔 에뮬레이터들과 동일한 법적 위치에 있습니다. 이 에뮬레이터가 수행하는 일은 게임에서 단순한 스팀 API에 대한 의존성(스팀 접속 여부 등)을 격리하고 모의 동작하게 만드는 것뿐입니다.
 
-##### What is the experimental version?
-
-Read this if you want to know what it is: [The Experimental Readme](Readme_experimental.txt)
-
-##### Is this illegal?
-
-It's as illegal as Wine or any HLE console emulator. All this does is remove the steam dependency from your steam games.
-
-##### But it breaks Steam DRM ?
-
-It doesn't break any DRM. If the game has a protection that doesn't let you use a custom steam api dll it needs to be cracked before you use my emulator. Steam is a DRM as much as any API is a DRM. Steam has actual DRM called steamstub which can easily be cracked but this won't crack it for you.
-
+##### 스팀 DRM을 우회하나요?
+이 에뮬레이터는 실질적인 암호화나 보안 DRM을 해제하지 않습니다. 만약 게임에 스팀 API 개변을 감지하는 무결성 보호 처리가 걸려있거나 별도의 상용 DRM(예: Denuvo 등)이 적용되어 있다면, 에뮬레이터를 적용하기 전에 먼저 크랙 가공(Steamless 등을 활용한 스팀스텁 DRM 언팩 등)을 선행해야 합니다. 스팀 자체는 API를 제공할 뿐 그 자체로 우회 불가능한 철옹성 DRM은 아닙니다. Valve가 제공하는 별도의 래퍼 DRM인 SteamStub 등은 이 에뮬레이터가 스스로 뚫어주지 않으므로 사전에 별도 처리가 필요합니다.
 
 ##### Will you support CS:GO or Dota 2?
+아니요. 이 게임들은 일반적인 게임들은 거의 쓰지 않는 게임 코디네이터(Game Coordinator) 등의 스팀 백엔드 API를 과도하게 사용하고 밸브가 수시로 프로토콜을 변경하므로 개인적으로 지원할 의사가 없습니다.
 
-No, I don't care about making these games work because they use apis like the game coordinator that no other game uses. Also valve keeps changing them.
-
-However if someone else wastes their time to get them working and I will happily merge their work.
+다만 다른 누군가가 시간을 들여 작동하도록 개발하고 기여를 해주신다면 기꺼이 합칠 의향은 있습니다.

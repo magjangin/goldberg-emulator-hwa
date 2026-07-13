@@ -55,6 +55,13 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
 
     for( std::string line; getline( input, line ); )
     {
+        if (line.empty()) continue;
+        std::string trimmed = line;
+        trimmed.erase(trimmed.begin(), std::find_if(trimmed.begin(), trimmed.end(), [](unsigned char ch) {
+            return !std::isspace(ch);
+        }));
+        if (!trimmed.empty() && trimmed.front() == '#') continue;
+
         PRINT_DEBUG("line: %s\n", line.c_str());
         line.erase(std::remove(line.begin(), line.end(), ' '), line.end());
         line.erase(std::remove(line.begin(), line.end(), '\n'), line.end());
