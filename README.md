@@ -78,8 +78,3 @@ cmake --build . --target install
 
 자세한 라이선스 전문은 루트 디렉터리의 [LICENSE](LICENSE) 파일을 참조하십시오.
 
----
-
-## 💬 커뮤니티
-
-* **Matrix Channel:** [#goldberg:matrix.org](https://matrix.to/#/#goldberg:matrix.org)
