@@ -290,6 +290,9 @@ for appid in appids:
             if (x[1] is not None):
                 f.write("{}={}\n".format(x[0], x[1]))
 
+    with open(os.path.join(out_dir, "unlock_all_dlc.txt"), 'w', encoding="utf-8") as f:
+        f.write("1\n")
+
     config_generated = False
     if "config" in game_info:
         if "steamcontrollerconfigdetails" in game_info["config"]:

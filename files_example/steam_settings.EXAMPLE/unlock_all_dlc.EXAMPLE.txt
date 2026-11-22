@@ -1,0 +1,1 @@
+Rename this to: unlock_all_dlc.txt to force unlocking all DLCs even if DLC.txt is present.

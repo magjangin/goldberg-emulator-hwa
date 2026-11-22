@@ -417,6 +417,24 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
     }
 
     {
+        std::string unlock_all_dlc_path = Local_Storage::get_game_settings_path() + "unlock_all_dlc.txt";
+        std::ifstream input( utf8_decode(unlock_all_dlc_path) );
+        if (input.is_open()) {
+            std::string val;
+            input >> val;
+            if (!val.empty() && (val[0] == '0' || val[0] == 'f' || val[0] == 'F' || val[0] == 'd' || val[0] == 'D')) {
+                PRINT_DEBUG("Disabling Unlock all DLC via unlock_all_dlc.txt content\n");
+                settings_client->unlockAllDLC(false);
+                settings_server->unlockAllDLC(false);
+            } else {
+                PRINT_DEBUG("Forcing Unlock all DLC via unlock_all_dlc.txt content\n");
+                settings_client->unlockAllDLC(true);
+                settings_server->unlockAllDLC(true);
+            }
+        }
+    }
+
+    {
         std::string dlc_config_path = Local_Storage::get_game_settings_path() + "app_paths.txt";
         std::ifstream input( utf8_decode(dlc_config_path) );
 

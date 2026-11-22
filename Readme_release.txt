@@ -40,6 +40,7 @@ DLC:
 그 안에 DLC.txt 파일을 작성해 넣습니다. (경로: steam_settings\DLC.txt)
 DLC.txt 파일이 생성되어 있는 경우, 에뮬레이터는 오직 해당 파일 내에 기재된 DLC만 잠금 해제합니다. (파일이 비어있다면 모든 DLC가 잠깁니다.)
 작성 포맷: appid=DLC 이름 (한 줄에 하나씩 작성)
+만약 DLC.txt 파일로 게임에 DLC 목록을 제공하면서도 모든 DLC를 강제로 잠금 해제하고 싶다면, steam_settings\unlock_all_dlc.txt 파일을 생성해 주시면 됩니다.
 예시 형식은 steam_settings.EXAMPLE 폴더를 참고해 주세요.
 
 언어 지원 (Languages):

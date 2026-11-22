@@ -103,21 +103,32 @@ const char *Steam_Apps::GetAvailableGameLanguages()
 // only use this member if you need to check ownership of another game related to yours, a demo for example
 bool Steam_Apps::BIsSubscribedApp( AppId_t appID )
 {
-    PRINT_DEBUG("BIsSubscribedApp %u\n", appID);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    if (appID == 0) return true; //I think appid 0 is always owned
-    if (appID == settings->get_local_game_id().AppID()) return true;
-    return settings->hasDLC(appID);
+    if (appID == 0) {
+        PRINT_DEBUG("BIsSubscribedApp %u returning true (appid 0)\n", appID);
+        return true;
+    }
+    if (appID == settings->get_local_game_id().AppID()) {
+        PRINT_DEBUG("BIsSubscribedApp %u returning true (main appid)\n", appID);
+        return true;
+    }
+    bool ret = settings->hasDLC(appID);
+    PRINT_DEBUG("BIsSubscribedApp %u returning %d\n", appID, ret);
+    return ret;
 }
 
 
 // Takes AppID of DLC and checks if the user owns the DLC & if the DLC is installed
 bool Steam_Apps::BIsDlcInstalled( AppId_t appID )
 {
-    PRINT_DEBUG("BIsDlcInstalled %u\n", appID);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    if (appID == 0) return true;
-    return settings->hasDLC(appID);
+    if (appID == 0) {
+        PRINT_DEBUG("BIsDlcInstalled %u returning true (appid 0)\n", appID);
+        return true;
+    }
+    bool ret = settings->hasDLC(appID);
+    PRINT_DEBUG("BIsDlcInstalled %u returning %d\n", appID, ret);
+    return ret;
 }
 
 
@@ -160,7 +171,7 @@ bool Steam_Apps::BGetDLCDataByIndex( int iDLC, AppId_t *pAppID, bool *pbAvailabl
     if (!settings->getDLC(iDLC, appid, available, name)) return false;
 
     if (pAppID) *pAppID = appid;
-    if (pbAvailable) *pbAvailable = available;
+    if (pbAvailable) *pbAvailable = settings->hasDLC(appid);
     if (pchName && cchNameBufferSize > 0) {
         if (cchNameBufferSize > name.size()) {
             cchNameBufferSize = name.size();
