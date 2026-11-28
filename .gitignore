@@ -15,3 +15,7 @@ rtlgenrandom*
 steamclient.exp
 steamclient.lib
 out/*
+
+# Build artifacts and python cache
+*.zip
+__pycache__/
