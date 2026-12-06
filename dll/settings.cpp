@@ -108,10 +108,10 @@ void Settings::unlockAllDLC(bool value)
 
 void Settings::addDLC(AppId_t appID, std::string name, bool available)
 {
-    auto f = std::find_if(DLCs.begin(), DLCs.end(), [&appID](DLC_entry const& item) { return item.appID == appID; });
-    if (DLCs.end() != f) {
-        f->name = name;
-        f->available = available;
+    auto it = dlc_index_by_appid.find(appID);
+    if (it != dlc_index_by_appid.end()) {
+        DLCs[it->second].name = name;
+        DLCs[it->second].available = available;
         return;
     }
 
@@ -119,15 +119,16 @@ void Settings::addDLC(AppId_t appID, std::string name, bool available)
     new_entry.appID = appID;
     new_entry.name = name;
     new_entry.available = available;
+    dlc_index_by_appid[appID] = DLCs.size();
     DLCs.push_back(new_entry);
 }
 
 void Settings::addMod(PublishedFileId_t id, std::string title, std::string path)
 {
-    auto f = std::find_if(mods.begin(), mods.end(), [&id](Mod_entry const& item) { return item.id == id; });
-    if (mods.end() != f) {
-        f->title = title;
-        f->path = path;
+    auto it = mod_index_by_id.find(id);
+    if (it != mod_index_by_id.end()) {
+        mods[it->second].title = title;
+        mods[it->second].path = path;
         return;
     }
 
@@ -135,14 +136,15 @@ void Settings::addMod(PublishedFileId_t id, std::string title, std::string path)
     new_entry.id = id;
     new_entry.title = title;
     new_entry.path = path;
+    mod_index_by_id[id] = mods.size();
     mods.push_back(new_entry);
 }
 
 Mod_entry Settings::getMod(PublishedFileId_t id)
 {
-    auto f = std::find_if(mods.begin(), mods.end(), [&id](Mod_entry const& item) { return item.id == id; });
-    if (mods.end() != f) {
-        return *f;
+    auto it = mod_index_by_id.find(id);
+    if (it != mod_index_by_id.end()) {
+        return mods[it->second];
     }
 
     return Mod_entry();
@@ -150,12 +152,7 @@ Mod_entry Settings::getMod(PublishedFileId_t id)
 
 bool Settings::isModInstalled(PublishedFileId_t id)
 {
-    auto f = std::find_if(mods.begin(), mods.end(), [&id](Mod_entry const& item) { return item.id == id; });
-    if (mods.end() != f) {
-        return true;
-    }
-
-    return false;
+    return mod_index_by_id.find(id) != mod_index_by_id.end();
 }
 
 std::set<PublishedFileId_t> Settings::modSet()
@@ -178,11 +175,11 @@ bool Settings::hasDLC(AppId_t appID)
 {
     if (this->unlockAllDLCs) return true;
 
-    auto f = std::find_if(DLCs.begin(), DLCs.end(), [&appID](DLC_entry const& item) { return item.appID == appID; });
-    if (DLCs.end() == f)
+    auto it = dlc_index_by_appid.find(appID);
+    if (it == dlc_index_by_appid.end())
         return false;
 
-    return f->available;
+    return DLCs[it->second].available;
 }
 
 bool Settings::getDLC(unsigned int index, AppId_t &appID, bool &available, std::string &name)
@@ -202,7 +199,11 @@ void Settings::setAppInstallPath(AppId_t appID, std::string path)
 
 std::string Settings::getAppInstallPath(AppId_t appID)
 {
-    return app_paths[appID];
+    auto it = app_paths.find(appID);
+    if (it != app_paths.end()) {
+        return it->second;
+    }
+    return "";
 }
 
 void Settings::setLeaderboard(std::string leaderboard, enum ELeaderboardSortMethod sort_method, enum ELeaderboardDisplayType display_type)

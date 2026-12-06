@@ -19,6 +19,7 @@
 #define SETTINGS_INCLUDE
 
 #include "base.h"
+#include <unordered_map>
 
 struct IP_PORT;
 
@@ -74,7 +75,9 @@ class Settings {
     bool unlockAllDLCs;
     bool offline;
     std::vector<struct DLC_entry> DLCs;
+    std::unordered_map<AppId_t, size_t> dlc_index_by_appid;
     std::vector<struct Mod_entry> mods;
+    std::unordered_map<PublishedFileId_t, size_t> mod_index_by_id;
     std::map<AppId_t, std::string> app_paths;
     std::map<std::string, Leaderboard_config> leaderboards;
     std::map<std::string, Stat_config> stats;

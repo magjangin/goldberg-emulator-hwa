@@ -36,8 +36,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	STARTUPINFOW info = { sizeof(info) };
 	PROCESS_INFORMATION processInfo;
 
-	int Length = GetModuleFileNameW(GetModuleHandleW(NULL), CurrentDirectory, sizeof(CurrentDirectory)) + 1;
-	for (int i = Length; i > 0; i--) {
+	int Length = GetModuleFileNameW(GetModuleHandleW(NULL), CurrentDirectory, _countof(CurrentDirectory));
+	if (Length <= 0 || Length >= _countof(CurrentDirectory)) {
+		MessageBoxA(NULL, "Failed to resolve loader executable path.", "ColdClientLoader", MB_ICONERROR);
+		return 0;
+	}
+	for (int i = Length - 1; i > 0; i--) {
 		if (CurrentDirectory[i] == '\\') {
 			lstrcpyW(&CurrentDirectory[i + 1], L"ColdClientLoader.ini");
 			break;

@@ -198,7 +198,10 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
     char array_port[10] = {};
     array_port[0] = '0';
     local_storage->get_data_settings("listen_port.txt", array_port, sizeof(array_port) - 1);
-    uint16 port = std::stoi(array_port);
+    uint16 port = 0;
+    try {
+        port = static_cast<uint16>(std::stoi(array_port));
+    } catch (...) {}
     if (port == 0) {
         port = DEFAULT_PORT;
         snprintf(array_port, sizeof(array_port), "%hu", port);
@@ -342,13 +345,19 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
                 char array_port[10] = {};
                 int len = Local_Storage::get_file_data(steam_settings_path + "force_listen_port.txt", array_port, sizeof(array_port) - 1);
                 if (len > 0) {
-                    port = std::stoi(array_port);
-                    warn_forced = true;
+                    try {
+                        port = static_cast<uint16>(std::stoi(array_port));
+                        warn_forced = true;
+                    } catch (...) {}
                 }
             } else if (p == "build_id.txt") {
                 char array_id[10] = {};
                 int len = Local_Storage::get_file_data(steam_settings_path + "build_id.txt", array_id, sizeof(array_id) - 1);
-                if (len > 0) build_id = std::stoi(array_id);
+                if (len > 0) {
+                    try {
+                        build_id = std::stoi(array_id);
+                    } catch (...) {}
+                }
             }
         }
     }
@@ -397,15 +406,17 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
 
                 std::size_t deliminator = line.find("=");
                 if (deliminator != 0 && deliminator != std::string::npos && deliminator != line.size()) {
-                    AppId_t appid = stol(line.substr(0, deliminator));
-                    std::string name = line.substr(deliminator + 1);
-                    bool available = true;
+                    try {
+                        AppId_t appid = std::stoul(line.substr(0, deliminator));
+                        std::string name = line.substr(deliminator + 1);
+                        bool available = true;
 
-                    if (appid) {
-                        PRINT_DEBUG("Adding DLC: %u|%s| %u\n", appid, name.c_str(), available);
-                        settings_client->addDLC(appid, name, available);
-                        settings_server->addDLC(appid, name, available);
-                    }
+                        if (appid) {
+                            PRINT_DEBUG("Adding DLC: %u|%s| %u\n", appid, name.c_str(), available);
+                            settings_client->addDLC(appid, name, available);
+                            settings_server->addDLC(appid, name, available);
+                        }
+                    } catch (...) {}
                 }
             }
         } else {
@@ -420,6 +431,7 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
         std::string unlock_all_dlc_path = Local_Storage::get_game_settings_path() + "unlock_all_dlc.txt";
         std::ifstream input( utf8_decode(unlock_all_dlc_path) );
         if (input.is_open()) {
+            consume_bom(input);
             std::string val;
             input >> val;
             if (!val.empty() && (val[0] == '0' || val[0] == 'f' || val[0] == 'F' || val[0] == 'd' || val[0] == 'D')) {
@@ -451,19 +463,21 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
 
                 std::size_t deliminator = line.find("=");
                 if (deliminator != 0 && deliminator != std::string::npos && deliminator != line.size()) {
-                    AppId_t appid = stol(line.substr(0, deliminator));
-                    std::string rel_path = line.substr(deliminator + 1);
-                    std::string path = canonical_path(program_path + rel_path);
+                    try {
+                        AppId_t appid = std::stoul(line.substr(0, deliminator));
+                        std::string rel_path = line.substr(deliminator + 1);
+                        std::string path = canonical_path(program_path + rel_path);
 
-                    if (appid) {
-                        if (path.size()) {
-                            PRINT_DEBUG("Adding app path: %u|%s|\n", appid, path.c_str());
-                            settings_client->setAppInstallPath(appid, path);
-                            settings_server->setAppInstallPath(appid, path);
-                        } else {
-                            PRINT_DEBUG("Error adding app path for: %u does this path exist? |%s|\n", appid, rel_path.c_str());
+                        if (appid) {
+                            if (path.size()) {
+                                PRINT_DEBUG("Adding app path: %u|%s|\n", appid, path.c_str());
+                                settings_client->setAppInstallPath(appid, path);
+                                settings_server->setAppInstallPath(appid, path);
+                            } else {
+                                PRINT_DEBUG("Error adding app path for: %u does this path exist? |%s|\n", appid, rel_path.c_str());
+                            }
                         }
-                    }
+                    } catch (...) {}
                 }
             }
         }
@@ -495,8 +509,12 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
                     leaderboard = line.substr(0, deliminator);
                     std::size_t deliminator2 = line.find("=", deliminator + 1);
                     if (deliminator2 != std::string::npos && deliminator2 != line.size()) {
-                        sort_method = stol(line.substr(deliminator + 1, deliminator2 - (deliminator + 1)));
-                        display_type = stol(line.substr(deliminator2 + 1));
+                        try {
+                            sort_method = std::stoul(line.substr(deliminator + 1, deliminator2 - (deliminator + 1)));
+                            display_type = std::stoul(line.substr(deliminator2 + 1));
+                        } catch (...) {
+                            leaderboard.clear();
+                        }
                     }
                 }
 

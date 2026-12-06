@@ -1,73 +1,74 @@
 # goldberg_emulator-0.2.5 — 인수인계 문서 (AGENTS.md)
 
-> 작성일 2026-11-15. 폴더의 코드·프로젝트 파일·기존 문서와 실제 게임 설치 폴더(Steam `.acf`, `UnityPlayer.dll`, `MelonLoader.dll`)를 읽어 정리했다.
-> 이 문서 작성 시점에 인게임 재검증은 하지 않았다. **"실측"** 표시는 디스크에서 직접 읽은 값, **"미확인"**은 다음 세션에서 확인할 항목이다.
+> 최종 갱신일: 2026-12-06. 저장소 전수 감사·병목 개선·CMake 4타겟(x86/x64 일반·실험적) 빌드 검증을 완료한 뒤 최신화했다.
 
 ## 0. 프로젝트 개요
 
-- **무엇인가:** Goldberg Steam Emulator 0.2.5 소스를 보존(Preservation) 목적으로 수정한 빌드. 로컬 git(`H:\local-repos\goldberg_emulator-0.2.5.git`)에 연결되어 있고 `dll/settings_parser.cpp`, `dll/steam_apps.cpp`, `Readme_release.txt`가 수정 상태. 빌드 결과물은 `Goldberg_*Preservation_Build.zip`.
-- **종류:** 게임 모드가 아닌 앱/도구
-- **최근 수정일(파일 기준):** 2026-11-05
-- **git 원격:** `H:\local-repos\goldberg_emulator-0.2.5.git`
-- **최근 커밋:**
-  - `47d9451 Add GitHub Sponsors funding configuration`
-  - `2ddadfb docs: 리드미 커뮤니티 섹션 제거`
-  - `308d5d1 docs: 리드미 정리 및 라이선스(LGPLv3+) 명시 추가`
-  - `7e9e949 Translate all Readme text files to Korean`
-  - `33a40bd Fix core bugs, update build scripts, and translate README.md to Korean`
+- **무엇인가:** Goldberg Steam Emulator 0.2.5 (upstream `475342f0` 기반) 소스를 오프라인 보존(Preservation) 목적으로 패치·유지보수하는 빌드.
+- **종류:** 게임 모드가 아닌 앱/도구 (C++17 / CMake / vcpkg `protobuf:x86-windows-static`, `protobuf:x64-windows-static`)
+- **git 원격:**
+  - `origin`: `https://github.com/magjangin/goldberg-emulator-hwa.git`
+  - `local`: `H:\local-repos\goldberg_emulator-0.2.5.git`
 - **먼저 읽을 기존 문서:**
-  - [README.md](README.md)
-  - [blog\1_year.md](blog/1_year.md)
+  - [README.md](README.md) — 사용법, 빌드 방법, FAQ, LGPL-3.0-or-later 라이선스
+  - [Readme_release.txt](Readme_release.txt) — `steam_settings` 상세 설정 가이드 (`unlock_all_dlc.txt` 포함)
+  - [blog\1_year.md](blog/1_year.md) — 원작자의 스팀 에뮬레이션 설계 배경 및 주의사항
 
 ## 1. 게임 버전 및 고정 여부
 
-- 게임 모드가 아니므로 해당 없음.
+- 특정 게임 모드가 아닌 범용 스팀 에뮬레이터이므로 해당 없음.
 
 ## 2. 런타임 백엔드 및 디컴파일 경로
 
-- 게임 모드가 아님. 런타임/언어: C/C++ (CMake)
+- 런타임/언어: C++17 (MSVC / CMake + vcpkg 정적 `protobuf`)
+- 주요 출력 바이너리:
+  - 일반 빌드 (`release/`): `steam_api.dll`, `steam_api64.dll`
+  - 실험적 빌드 (`release/experimental/`): `steam_api.dll`, `steamclient.dll`, `steamnetworkingsockets.dll` (x86) / `steam_api64.dll`, `steamclient64.dll`, `steamnetworkingsockets64.dll` (x64)
 
 ## 3. 설계 의도와 우회 사유 (Rationale)
 
-코드 주석과 기존 문서에서 작성자가 남긴 의도·주의 문장을 그대로 옮겼다(파일:줄).
+- **DLC 목록 제공 + 전체 잠금 해제 동시 지원 (`unlock_all_dlc.txt`):**
+  - 일부 게임은 `BGetDLCDataByIndex` / `GetDLCCount`로 DLC 목록을 조회하면서 `BIsDlcInstalled` / `BIsSubscribedApp`으로 소유 여부를 검사한다. `DLC.txt`로 목록을 제공하면서 `steam_settings/unlock_all_dlc.txt`로 전체 해제를 강제할 수 있도록 `dll/settings_parser.cpp` 및 `dll/steam_apps.cpp`를 패치했다.
+- **실제 실행 인자 전달 (`Steam_Apps::GetLaunchCommandLine`):**
+  - Windows에서 `GetCommandLineA()`를 반환해 커맨드라인 기반 런처/게임 호환성을 확보했다 (`dll/steam_apps.cpp`).
+- **언어/베타 이름 동적 로드 (`GetAvailableGameLanguages`, `GetCurrentBetaName`):**
+  - `settings/available_languages.txt`, `settings/beta_name.txt` 지원 및 `global_mutex` 락으로 멀티스레드 데이터 레이스를 방지한다.
+- **O(1) DLC·Mod 조회 최적화 (`dll/settings.h`, `dll/settings.cpp`):**
+  - 기존 `std::vector` 선형 탐색(`std::find_if`)은 DLC가 많은 게임에서 초기화 및 `BGetDLCDataByIndex` 순회 시 $O(N^2)$ 병목을 유발했다. `dlc_index_by_appid` 및 `mod_index_by_id` 해시 인덱스를 추가해 삽입/조회를 $O(1)$로 최적화했다.
+- **오프라인 DRM 주의사항 (`README.md:59`):**
+  - Goldberg 에뮬레이터는 SteamStub/Denuvo 등 암호화 DRM을 직접 해제하지 않으므로 필요 시 Steamless 등으로 언팩 후 적용한다.
+- **콜백 인위적 지연 (`blog\1_year.md:17-27`):**
+  - 일부 게임이 즉시 반환되는 네트워크/로비 콜백에서 오작동하므로 원작자가 의도적으로 추가한 미세 지연을 유지한다.
 
-- `README.md:59` — Q. 스팀 DRM을 우회하나요?
-- `README.md:63` — 핵심 에뮬레이션 로직은 동일합니다. 다만 윈도우 버전의 경우 오버레이 훅 등 일부 플랫폼 전용 실험적 기능이 추가로 탑재되어 있습니다.
-- `blog\1_year.md:17` — If you look at the emulator code, you might see a lot of callbacks and behaviours have artificial delays added in. This is because many games depend on those delays and some depend on some operations being always faster 
-- `blog\1_year.md:21` — In the beginning I made the networking functions to have as little delay as possible but that was a mistake because many games (like Age of Empires 2 HD) expect at least some delay.
+## 4. 핵심 수정 파일 및 파이프라인
 
-## 4. 핵심 훅 시그니처와 주입 파이프라인
+- `dll/settings.h`, `dll/settings.cpp`: `DLCs`/`mods` 해시 인덱스(`unordered_map`) 기반 $O(1)$ 조회, `getAppInstallPath` 미존재 키 삽입 방지
+- `dll/settings_parser.cpp`: `unlock_all_dlc.txt` 파싱(UTF-8 BOM 처리 포함) 및 `DLC.txt`, `app_paths.txt`, `leaderboards.txt`, `listen_port.txt`, `force_listen_port.txt`, `build_id.txt` 숫자 파싱 예외 안전성 확보
+- `dll/steam_apps.cpp`: `BIsSubscribedApp`, `BIsDlcInstalled`, `BGetDLCDataByIndex`(널 종료 보장), `GetAvailableGameLanguages`/`GetCurrentBetaName` 스레드 안전성, `GetLaunchCommandLine`
+- `dll/steam_user.h`: `RequestEncryptedAppTicket` 내 `getDLC(i, ...)` 인덱스 버그 수정
+- `dll/dll.cpp`: `steam_interfaces.txt` 빈 줄 및 `#` 주석 줄 무시 처리
+- `steamclient_loader/ColdClientLoader.cpp`: `GetPrivateProfileStringW` 버퍼 길이, 레지스트리 크기, `GetModuleFileNameW` `_countof` 버퍼 안전성 수정
+- `scripts/generate_emu_config.py`: 설정 생성 시 `unlock_all_dlc.txt` 자동 생성
 
-- **주요 소스 파일(큰 순):**
-  - `build_x64\net.pb.h`
-  - `build_x64_debug_experimental\net.pb.h`
-  - `build_x64_experimental\net.pb.h`
-  - `build_x86\net.pb.h`
-  - `build_x86_debug_experimental\net.pb.h`
-  - `build_x86_experimental\net.pb.h`
-  - `dll\net.pb.h`
-  - `dll\flat.cpp`
-  - `stb\stb_image.h`
+## 5. 시도했다가 실패한 것들 및 주의사항 (Dead Ends)
 
-## 5. 시도했다가 실패한 것들 (Dead Ends)
-
-코드 주석과 기존 문서에서 실패·크래시·금지 관련 문장을 그대로 옮겼다(파일:줄). 같은 방법을 다시 시도하기 전에 해당 위치를 읽을 것.
-
-- `README.md:1` — Goldberg Steam Emulator (골드버그 스팀 에뮬레이터)
-- `README.md:43` — 실험적 디버그 빌드: `build_win_debug_experimental.bat`
-- `blog\1_year.md:5` — For those that don't know what this is, this is a steam api replacement that lets you play games that use the steam multiplayer apis on LAN without needing steam installed.
-- `blog\1_year.md:15` — Steam userids are stored as a 64bit integer but the part that represents the actual id of the user is a 32bit unsigned integer. However some games (Nioh, Senran Kagura Estival Versus) treat this as a signed int and assum
-- `blog\1_year.md:25` — An example of something weird I have had to do is add a microsecond sleep in the SteamAPI_RunCallbacks() function. This function is usually called by the game during every game frame. When I was testing the game, I notic
-- `blog\1_year.md:27` — In some games like Senran Kagura Peach Beach Splash when the user leaves a lobby, the game leaves the lobby then right away call some functions on that lobby. If the lobby function returns as if the lobby doesn't exist a
-- `blog\1_year.md:33` — An advice if you are a game dev. If you think doing a hash/signature check on the steam api dll will prevent your game from being pirated you are an idiot. The steam emulators made specifically for piracy bypass that eas
-- `blog\1_year.md:35` — If you love puzzles which are a real pain in the ass to solve and if you like being frustrated while debugging why some of the most shitty game code ever written by man doesn't work then steam emu development is for you.
+- `blog\1_year.md:15`: 일부 게임(Nioh, Senran Kagura Estival Versus)은 64비트 SteamID의 하위 32비트를 부호 있는 정수로 취급한다.
+- `blog\1_year.md:27`: 로비 퇴장 직후 해당 로비 함수를 호출하는 게임이 있어 즉각 무효화 시 문제가 발생할 수 있다.
+- `build_win_*.bat` 구형 배치 스크립트보다 CMake + vcpkg 기반 `build_all_cmake.ps1`을 표준 빌드 경로로 사용한다.
 
 ## 6. 빌드 명령 및 배포 경로
 
-- `CMakeLists.txt`: CMake 빌드
-- 빌드/배포 스크립트: `build_all_cmake.ps1`, `build_env_x64.bat`, `build_env_x86.bat`, `build_linux.sh`
+- **통합 빌드 (권장):**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1
+  ```
+  - 기본 실행은 증분 병렬 빌드(`--parallel`), 클린 빌드가 필요하면 `-Clean` 스위치를 추가한다.
+  - 빌드 전제: Visual Studio CMake (`CMAKE_EXE`) 및 `H:/source/repos/vcpkg/scripts/buildsystems/vcpkg.cmake` (`protobuf:x86-windows-static`, `protobuf:x64-windows-static`).
+- **출력 경로:**
+  - `release/` (`steam_api.dll`, `steam_api64.dll`)
+  - `release/experimental/` (`steam_api*.dll`, `steamclient*.dll`, `steamnetworkingsockets*.dll`)
 
 ## 7. 다음 작업자에게
 
-- 작업 전 기존 문서(0절)부터 읽는다.
-- 인게임 동작을 확인하면 3·5절의 **미확인** 항목을 실제 내용으로 바꾼다.
+- 작업 전 [README.md](README.md)와 본 문서를 먼저 확인한다.
+- 빌드 후 루트 디렉터리에 남은 구형 `.obj`/`.lib`/`.exp`나 `build_*` 임시 디렉터리는 커밋하지 않는다(`.gitignore`에 포함).

@@ -69,6 +69,7 @@ const char *Steam_Apps::GetCurrentGameLanguage()
 const char *Steam_Apps::GetAvailableGameLanguages()
 {
     PRINT_DEBUG("GetAvailableGameLanguages\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     static std::string langs;
     static bool loaded = false;
     if (!loaded) {
@@ -173,13 +174,14 @@ bool Steam_Apps::BGetDLCDataByIndex( int iDLC, AppId_t *pAppID, bool *pbAvailabl
     if (pAppID) *pAppID = appid;
     if (pbAvailable) *pbAvailable = settings->hasDLC(appid);
     if (pchName && cchNameBufferSize > 0) {
-        if (cchNameBufferSize > name.size()) {
-            cchNameBufferSize = name.size();
-            pchName[cchNameBufferSize] = 0;
+        size_t copy_len = name.size();
+        if (copy_len >= (size_t)cchNameBufferSize) {
+            copy_len = (size_t)cchNameBufferSize - 1;
         }
-
-        //TODO: should pchName be null terminated if the size is smaller or equal to the name size?
-        memcpy(pchName, name.data(), cchNameBufferSize);
+        if (copy_len > 0) {
+            memcpy(pchName, name.data(), copy_len);
+        }
+        pchName[copy_len] = 0;
     }
 
     return true;
@@ -214,6 +216,7 @@ bool Steam_Apps::GetCurrentBetaName( char *pchName, int cchNameBufferSize )
     PRINT_DEBUG("GetCurrentBetaName %i\n", cchNameBufferSize);
     if (!pchName || cchNameBufferSize <= 0) return false;
 
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     static std::string beta_name;
     static bool loaded = false;
     if (!loaded) {
@@ -384,13 +387,15 @@ int Steam_Apps::GetLaunchCommandLine( char *pszCommandLine, int cubCommandLine )
 #ifdef _WIN32
     const char* cmdLine = GetCommandLineA();
     if (cmdLine) {
-        int len = strlen(cmdLine);
-        if (len >= cubCommandLine) {
-            len = cubCommandLine - 1;
+        size_t len = strlen(cmdLine);
+        if (len >= (size_t)cubCommandLine) {
+            len = (size_t)cubCommandLine - 1;
         }
-        strncpy(pszCommandLine, cmdLine, len);
+        if (len > 0) {
+            memcpy(pszCommandLine, cmdLine, len);
+        }
         pszCommandLine[len] = '\0';
-        return len;
+        return (int)len;
     }
 #endif
     return 0;
