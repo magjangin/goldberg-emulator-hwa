@@ -31,14 +31,26 @@ randombytes(char * const buf, const size_t size)
 
 std::string get_env_variable(std::string name)
 {
-    wchar_t env_variable[1024];
-    DWORD ret = GetEnvironmentVariableW(utf8_decode(name).c_str(), env_variable, _countof(env_variable));
-    if (ret <= 0) {
+    std::wstring wide_name = utf8_decode(name);
+    wchar_t stack_buf[1024];
+    DWORD ret = GetEnvironmentVariableW(wide_name.c_str(), stack_buf, _countof(stack_buf));
+    if (ret == 0) {
         return std::string();
     }
 
-    env_variable[ret] = 0;
-    return utf8_encode(env_variable);
+    if (ret < _countof(stack_buf)) {
+        stack_buf[ret] = 0;
+        return utf8_encode(stack_buf);
+    }
+
+    // Buffer too small: ret includes the null terminator when larger than stack_buf.
+    std::vector<wchar_t> dyn_buf(ret + 1, 0);
+    DWORD ret2 = GetEnvironmentVariableW(wide_name.c_str(), dyn_buf.data(), static_cast<DWORD>(dyn_buf.size()));
+    if (ret2 == 0 || ret2 >= dyn_buf.size()) {
+        return std::string();
+    }
+    dyn_buf[ret2] = 0;
+    return utf8_encode(dyn_buf.data());
 }
 
 bool set_env_variable(std::string name, std::string value)
@@ -119,9 +131,9 @@ static uint32 generate_steam_ticket_id() {
 
 static unsigned generate_account_id()
 {
-    int a;
+    unsigned a = 0;
     randombytes((char *)&a, sizeof(a));
-    a = abs(a);
+    a &= 0x7FFFFFFFu; // Avoid signed abs(INT_MIN) UB while keeping 31-bit positive account ID range.
     if (!a) ++a;
     return a;
 }
@@ -227,9 +239,12 @@ std::string get_full_program_path()
         return env_program_path;
     }
 
-    std::string program_path;
-    program_path = get_full_lib_path();
-    return program_path.substr(0, program_path.rfind(PATH_SEPARATOR)).append(PATH_SEPARATOR);
+    std::string program_path = get_full_lib_path();
+    size_t sep_pos = program_path.rfind(PATH_SEPARATOR);
+    if (sep_pos == std::string::npos) {
+        return std::string(".") + PATH_SEPARATOR;
+    }
+    return program_path.substr(0, sep_pos).append(PATH_SEPARATOR);
 }
 
 std::string get_current_path()
@@ -371,7 +386,7 @@ Auth_Ticket_Data Auth_Ticket_Manager::getTicketData( void *pTicket, int cbMaxTic
 
 uint32 Auth_Ticket_Manager::getTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
 {
-    if (cbMaxTicket < STEAM_TICKET_MIN_SIZE) return 0;
+    if (!pTicket || !pcbTicket || cbMaxTicket < STEAM_TICKET_MIN_SIZE) return 0;
     if (cbMaxTicket > STEAM_AUTH_TICKET_SIZE) cbMaxTicket = STEAM_AUTH_TICKET_SIZE;
 
     Auth_Ticket_Data ticket_data = getTicketData(pTicket, cbMaxTicket, pcbTicket );
@@ -413,7 +428,7 @@ void Auth_Ticket_Manager::cancelTicket(uint32 number)
 
 bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, const void *pvAuthBlob, uint32 cubAuthBlobSize, CSteamID *pSteamIDUser )
 {
-    if (cubAuthBlobSize < STEAM_TICKET_MIN_SIZE) return false;
+    if (!pvAuthBlob || cubAuthBlobSize < STEAM_TICKET_MIN_SIZE) return false;
 
     Auth_Ticket_Data data;
     uint64 id;

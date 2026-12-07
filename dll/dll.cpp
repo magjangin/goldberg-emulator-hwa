@@ -503,10 +503,19 @@ STEAMAPI_API HSteamUser Steam_GetHSteamUserCurrent()
 STEAMAPI_API const char *SteamAPI_GetSteamInstallPath()
 {
     PRINT_DEBUG("SteamAPI_GetSteamInstallPath\n");
-    static char steam_folder[1024];
+    static char steam_folder[4096];
     std::string path = Local_Storage::get_program_path();
-    strcpy(steam_folder, path.c_str());
-    steam_folder[path.length() - 1] = 0;
+    if (path.empty()) {
+        steam_folder[0] = '\0';
+        return steam_folder;
+    }
+
+    size_t copy_len = (std::min)(path.length(), sizeof(steam_folder) - 1);
+    memcpy(steam_folder, path.data(), copy_len);
+    steam_folder[copy_len] = '\0';
+    if (copy_len > 0 && (steam_folder[copy_len - 1] == '\\' || steam_folder[copy_len - 1] == '/')) {
+        steam_folder[copy_len - 1] = '\0';
+    }
     return steam_folder;
 }
 
