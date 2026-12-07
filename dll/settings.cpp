@@ -25,7 +25,9 @@ std::string Settings::sanitize(std::string name)
 
     for (auto& i : name)
     {
-        if (!isprint(i))
+        // Only replace ASCII control characters so UTF-8 multibyte nicknames stay intact.
+        unsigned char uc = static_cast<unsigned char>(i);
+        if (uc < 0x20 || uc == 0x7F)
             i = ' ';
     }
 
@@ -78,11 +80,13 @@ const char *Settings::get_language()
 
 void Settings::set_local_name(char *name)
 {
+    if (!name) return;
     this->name = name;
 }
 
 void Settings::set_language(char *language)
 {
+    if (!language) return;
     this->language = language;
 }
 
