@@ -1115,11 +1115,8 @@ void Steam_Client::Remove_SteamAPI_CPostAPIResultInProcess( SteamAPI_PostAPIResu
 ISteamInventory *Steam_Client::GetISteamInventory( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )
 {
     PRINT_DEBUG("GetISteamInventory %s\n", pchVersion);
-    if (!steam_pipes.count(hSteamPipe) || !hSteamuser) return NULL;
+    if (!steam_pipes.count(hSteamPipe) || !hSteamuser || !pchVersion) return NULL;
     Steam_Inventory *steam_inventory_temp;
-    Settings *settings_temp;
-    SteamCallBacks *callbacks_temp;
-    SteamCallResults *callback_results_temp;
 
     if (steam_pipes[hSteamPipe] == Steam_Pipe::SERVER) {
         steam_inventory_temp = steam_gameserver_inventory;

@@ -164,15 +164,16 @@ bool	FileReadAsyncComplete( SteamAPICall_t hReadCall, void *pvBuffer, uint32 cub
     if (cubToRead < a_read->to_read)
         return false;
 
-    char *temp = new char[a_read->size];
-    int read_data = local_storage->get_data(Local_Storage::remote_storage_folder, a_read->file_name, (char* )temp, a_read->size);
-    if (read_data < a_read->to_read + a_read->offset) {
-        delete[] temp;
+    std::vector<char> temp(a_read->size);
+    int read_data = local_storage->get_data(Local_Storage::remote_storage_folder, a_read->file_name, temp.data(), a_read->size);
+    uint64_t required_size = static_cast<uint64_t>(a_read->to_read) + static_cast<uint64_t>(a_read->offset);
+    if (read_data < 0 || static_cast<uint64_t>(read_data) < required_size || required_size > temp.size()) {
         return false;
     }
 
-    memcpy(pvBuffer, temp + a_read->offset, a_read->to_read);
-    delete[] temp;
+    if (a_read->to_read > 0) {
+        memcpy(pvBuffer, temp.data() + a_read->offset, a_read->to_read);
+    }
     async_reads.erase(a_read);
     return true;
 }
@@ -187,6 +188,7 @@ bool	FileForget( const char *pchFile )
 bool	FileDelete( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileDelete\n");
+    if (!pchFile) return false;
     return local_storage->file_delete(Local_Storage::remote_storage_folder, pchFile);
 }
 

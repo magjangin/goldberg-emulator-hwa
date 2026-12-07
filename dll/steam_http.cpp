@@ -254,7 +254,10 @@ bool Steam_HTTP::GetHTTPResponseBodyData( HTTPRequestHandle hRequest, uint8 *pBo
         return false;
     }
 
-    if (pBodyDataBuffer) memcpy(pBodyDataBuffer, request->response.data(), request->response.size());
+    if (!request->response.empty()) {
+        if (!pBodyDataBuffer) return false;
+        memcpy(pBodyDataBuffer, request->response.data(), request->response.size());
+    }
     return true;
 }
 
