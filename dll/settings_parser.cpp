@@ -59,7 +59,7 @@ static void load_gamecontroller_settings(Settings *settings)
     for (auto & p: paths) {
         size_t length = p.length();
         if (length < 4) continue;
-        if ( std::toupper(p.back()) != 'T') continue;
+        if (p.empty() || std::toupper(static_cast<unsigned char>(p.back())) != 'T') continue;
         if ( std::toupper(p[length - 2]) != 'X') continue;
         if ( std::toupper(p[length - 3]) != 'T') continue;
         if (p[length - 4] != '.') continue;

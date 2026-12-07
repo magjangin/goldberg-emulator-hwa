@@ -224,7 +224,7 @@ static std::vector<struct File_Data> get_filenames(std::string in_path)
 
 static std::vector<struct File_Data> get_filenames_recursive_w(std::wstring base_path)
 {
-    if (base_path.back() == *L"\\")
+    if (!base_path.empty() && base_path.back() == L'\\')
         base_path.pop_back();
     std::vector<struct File_Data> output;
     std::wstring strPath = base_path;
@@ -449,6 +449,7 @@ static std::string replace_with(std::string s, std::string const &old, const cha
 
 static std::string sanitize_file_name(std::string name)
 {
+    if (name.empty()) return name;
     //I'm not sure all of these are necessary but just to be sure
     if (name[0] == '.' && name.size() > 2 && (name[1] == '\\' || name[1] == '/')) name.erase(0, 2);
 
@@ -487,7 +488,7 @@ Local_Storage::Local_Storage(std::string save_directory)
 {
     this->save_directory = save_directory;
 
-    if (this->save_directory.back() != *PATH_SEPARATOR) {
+    if (!this->save_directory.empty() && this->save_directory.back() != *PATH_SEPARATOR) {
         this->save_directory.append(PATH_SEPARATOR);
     }
 }
@@ -499,7 +500,8 @@ void Local_Storage::setAppId(uint32 appid)
 
 int Local_Storage::store_file_data(std::string folder, std::string file, char *data, unsigned int length)
 {
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (length > 0 && !data) return -1;
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
@@ -517,8 +519,11 @@ int Local_Storage::store_file_data(std::string folder, std::string file, char *d
     std::ofstream myfile;
     myfile.open(utf8_decode(folder + file), std::ios::binary | std::ios::out);
     if (!myfile.is_open()) return -1;
-    myfile.write(data, length);
-    int position = myfile.tellp();
+    if (length > 0) {
+        myfile.write(data, length);
+    }
+    auto written_pos = myfile.tellp();
+    int position = (written_pos == std::ofstream::pos_type(-1)) ? -1 : static_cast<int>(written_pos);
     myfile.close();
     return position;
 }
@@ -537,7 +542,7 @@ std::string Local_Storage::get_global_settings_path()
 
 std::vector<std::string> Local_Storage::get_filenames_path(std::string path)
 {
-    if (path.back() != *PATH_SEPARATOR) {
+    if (!path.empty() && path.back() != *PATH_SEPARATOR) {
         path.append(PATH_SEPARATOR);
     }
 
@@ -549,7 +554,7 @@ std::vector<std::string> Local_Storage::get_filenames_path(std::string path)
 
 int Local_Storage::store_data(std::string folder, std::string file, char *data, unsigned int length)
 {
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
@@ -563,21 +568,25 @@ int Local_Storage::store_data_settings(std::string file, char *data, unsigned in
 
 int Local_Storage::get_file_data(std::string full_path, char *data, unsigned int max_length, unsigned int offset)
 {
+    if (max_length > 0 && !data) return -1;
     std::ifstream myfile;
     myfile.open(utf8_decode(full_path), std::ios::binary | std::ios::in);
     if (!myfile.is_open()) return -1;
 
     myfile.seekg (offset, std::ios::beg);
-    myfile.read (data, max_length);
+    if (max_length > 0) {
+        myfile.read (data, max_length);
+    }
+    int bytes_read = static_cast<int>(myfile.gcount());
     myfile.close();
     reset_LastError();
-    return myfile.gcount();
+    return bytes_read;
 }
 
 int Local_Storage::get_data(std::string folder, std::string file, char *data, unsigned int max_length, unsigned int offset)
 {
     file = sanitize_file_name(file);
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
@@ -594,17 +603,17 @@ int Local_Storage::get_data_settings(std::string file, char *data, unsigned int 
 
 int Local_Storage::count_files(std::string folder)
 {
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
-    return get_filenames_recursive(save_directory + appid + folder).size();
+    return static_cast<int>(get_filenames_recursive(save_directory + appid + folder).size());
 }
 
 bool Local_Storage::file_exists(std::string folder, std::string file)
 {
     file = sanitize_file_name(file);
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
@@ -615,7 +624,7 @@ bool Local_Storage::file_exists(std::string folder, std::string file)
 unsigned int Local_Storage::file_size(std::string folder, std::string file)
 {
     file = sanitize_file_name(file);
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
@@ -626,7 +635,7 @@ unsigned int Local_Storage::file_size(std::string folder, std::string file)
 bool Local_Storage::file_delete(std::string folder, std::string file)
 {
     file = sanitize_file_name(file);
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
@@ -641,7 +650,7 @@ bool Local_Storage::file_delete(std::string folder, std::string file)
 uint64_t Local_Storage::file_timestamp(std::string folder, std::string file)
 {
     file = sanitize_file_name(file);
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
@@ -659,19 +668,22 @@ uint64_t Local_Storage::file_timestamp(std::string folder, std::string file)
 
 bool Local_Storage::iterate_file(std::string folder, int index, char *output_filename, int32 *output_size)
 {
-    if (folder.back() != *PATH_SEPARATOR) {
+    if (!output_filename) return false;
+    if (!folder.empty() && folder.back() != *PATH_SEPARATOR) {
         folder.append(PATH_SEPARATOR);
     }
 
     std::vector<struct File_Data> files = get_filenames_recursive(save_directory + appid + folder);
-    if (index < 0 || index >= files.size()) return false;
+    if (index < 0 || static_cast<size_t>(index) >= files.size()) return false;
 
     std::string name = desanitize_file_name(files[index].name);
     if (output_size) *output_size = file_size(folder, name);
 #if defined(STEAM_WIN32)
     name = replace_with(name, PATH_SEPARATOR, "/");
 #endif
-    strcpy(output_filename, name.c_str());
+    size_t copy_len = (std::min)(name.size(), static_cast<size_t>(MAX_FILENAME_LENGTH - 1));
+    memcpy(output_filename, name.data(), copy_len);
+    output_filename[copy_len] = '\0';
     return true;
 }
 
@@ -702,17 +714,24 @@ bool Local_Storage::update_save_filenames(std::string folder)
 
 bool Local_Storage::load_json(std::string full_path, nlohmann::json& json)
 {
-    std::ifstream inventory_file(utf8_decode(full_path));
+    std::ifstream inventory_file(utf8_decode(full_path), std::ios::binary | std::ios::in);
     // If there is a file and we opened it
     if (inventory_file)
     {
         inventory_file.seekg(0, std::ios::end);
-        size_t size = inventory_file.tellg();
+        std::streamoff raw_size = inventory_file.tellg();
+        if (raw_size <= 0) {
+            inventory_file.close();
+            reset_LastError();
+            return false;
+        }
+        size_t size = static_cast<size_t>(raw_size);
         std::string buffer(size, '\0');
         inventory_file.seekg(0);
         // Read it entirely, if the .json file gets too big,
         // I should look into this and split reads into smaller parts.
-        inventory_file.read(&buffer[0], size);
+        inventory_file.read(buffer.data(), size);
+        buffer.resize(static_cast<size_t>(inventory_file.gcount()));
         inventory_file.close();
 
         try {
