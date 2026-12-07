@@ -26,6 +26,7 @@
 #include <thread>
 #include <string>
 #include <vector>
+#include <limits>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -66,7 +67,7 @@ top:
             FriendGameInfo_t friend_info = {};
             SteamFriends()->GetFriendGamePlayed(id, &friend_info);
 
-            if (strlen(connect) > 0) {
+            if (connect && strlen(connect) > 0) {
                 std::cout << arguments.size() << "\t" << friend_info.m_gameID.AppID() << "\t" << name << "\t" << connect << std::endl;
                 arguments.push_back(connect);
             } else {
@@ -80,8 +81,12 @@ top:
 
         std::cout << arguments.size() << ": Retry." << std::endl;
         std::cout << std::endl << "Enter the number corresponding to your choice then press Enter." << std::endl;
-        unsigned int choice;
-        std::cin >> choice;
+        unsigned int choice = 0;
+        if (!(std::cin >> choice)) {
+            std::cin.clear();
+            std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
+            goto top;
+        }
 
         if (choice >= arguments.size()) goto top;
 
@@ -110,12 +115,17 @@ top:
             lpStartupInfo.cb = sizeof( lpStartupInfo );
             ZeroMemory( &lpProcessInfo, sizeof( lpProcessInfo ) );
 
-            CreateProcessA( NULL,
-                        const_cast<char *>(filename.c_str()), NULL, NULL,
-                        NULL, NULL, NULL, NULL,
+            std::vector<char> cmd_buf(filename.begin(), filename.end());
+            cmd_buf.push_back('\0');
+            if (CreateProcessA( NULL,
+                        cmd_buf.data(), NULL, NULL,
+                        FALSE, 0, NULL, NULL,
                         &lpStartupInfo,
                         &lpProcessInfo
-                        );
+                        )) {
+                CloseHandle(lpProcessInfo.hProcess);
+                CloseHandle(lpProcessInfo.hThread);
+            }
         }
 #else
         std::cout << "Please launch the game with these arguments: " << arguments[choice] << std::endl;
