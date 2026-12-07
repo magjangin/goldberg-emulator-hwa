@@ -109,7 +109,7 @@ static void get_broadcast_info(uint16 port)
                     number_broadcasts++;
 
                     if (number_broadcasts >= MAX_BROADCASTS) {
-                        return;
+                        break;
                     }
                 }
 
@@ -420,7 +420,7 @@ static void send_tcp_pending(struct TCP_Socket &socket)
     size_t buf_size = socket.send_buffer.size();
     if (buf_size == 0) return;
 
-    int len = send(socket.sock, &(socket.send_buffer[0]), buf_size, MSG_NOSIGNAL);
+    int len = send(socket.sock, socket.send_buffer.data(), static_cast<int>(buf_size), MSG_NOSIGNAL);
     if (len <= 0) return;
 
     socket.send_buffer.erase(socket.send_buffer.begin(), socket.send_buffer.begin() + len);
@@ -438,11 +438,13 @@ static void send_buffer_tcp(struct TCP_Socket &socket, Common_Message *msg)
 
 static unsigned long peek_buffer_tcp(struct TCP_Socket &socket)
 {
-    uint32 length;
+    uint32 length = 0;
     if (socket.recv_buffer.size() < sizeof(length)) return 0;
 
-    memcpy(&length, &(socket.recv_buffer[0]), sizeof(length));
-    if (sizeof(length) + length > socket.recv_buffer.size()) return 0;
+    memcpy(&length, socket.recv_buffer.data(), sizeof(length));
+    // Guard against malformed oversized frames or size_t addition overflow.
+    if (length == 0 || length > (16u * 1024u * 1024u)) return 0;
+    if (sizeof(length) + static_cast<size_t>(length) > socket.recv_buffer.size()) return 0;
 
     return length;
 }
@@ -468,13 +470,17 @@ static bool unbuffer_tcp(struct TCP_Socket &socket, Common_Message *msg)
 static bool recv_tcp(struct TCP_Socket &socket)
 {
     if (is_socket_valid(socket.sock)) {
-        unsigned int size = receive_buffer_amount(socket.sock), old_size = socket.recv_buffer.size();
-        int len;
-        socket.recv_buffer.resize(old_size + size);
+        unsigned int size = receive_buffer_amount(socket.sock);
         if (size > 0) {
-            len = recv(socket.sock, &(socket.recv_buffer[old_size]), size, MSG_NOSIGNAL);
-            socket.received_data = true;
-            return true;
+            size_t old_size = socket.recv_buffer.size();
+            socket.recv_buffer.resize(old_size + size);
+            int len = recv(socket.sock, &(socket.recv_buffer[old_size]), size, MSG_NOSIGNAL);
+            if (len > 0) {
+                socket.recv_buffer.resize(old_size + static_cast<size_t>(len));
+                socket.received_data = true;
+                return true;
+            }
+            socket.recv_buffer.resize(old_size);
         }
     }
 
