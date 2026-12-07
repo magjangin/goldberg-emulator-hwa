@@ -32,16 +32,18 @@ class CCallbackMgr
 {
 public:
     static void SetRegister(class CCallbackBase *pCallback, int iCallback) {
+        if (!pCallback) return;
         pCallback->m_nCallbackFlags |= CCallbackBase::k_ECallbackFlagsRegistered;
         pCallback->m_iCallback = iCallback;
     };
 
     static void SetUnregister(class CCallbackBase *pCallback) {
         if (pCallback)
-            pCallback->m_nCallbackFlags &= !CCallbackBase::k_ECallbackFlagsRegistered;
+            pCallback->m_nCallbackFlags &= ~CCallbackBase::k_ECallbackFlagsRegistered;
     };
 
     static bool isServer(class CCallbackBase *pCallback) {
+        if (!pCallback) return false;
         return (pCallback->m_nCallbackFlags & CCallbackBase::k_ECallbackFlagsGameServer) != 0;
     };
 };
@@ -147,7 +149,10 @@ public:
             if (!cb_result->call_completed()) return false;
             if (cb_result->result.size() > size) return false;
 
-            memcpy(copy_to, &(cb_result->result[0]), cb_result->result.size());
+            if (!cb_result->result.empty()) {
+                if (!copy_to) return false;
+                memcpy(copy_to, cb_result->result.data(), cb_result->result.size());
+            }
             cb_result->to_delete = true;
             return true;
         } else {
@@ -239,9 +244,9 @@ public:
                             global_mutex.unlock();
                             //TODO: unlock relock doesn't work if mutex was locked more than once.
                             if (run_call_completed_cb) { //run the right function depending on if it's a callback or a call result.
-                                cb->Run(&(result[0]), false, api_call);
+                                cb->Run(result.empty() ? nullptr : result.data(), false, api_call);
                             } else {
-                                cb->Run(&(result[0]));
+                                cb->Run(result.empty() ? nullptr : result.data());
                             }
                             //COULD BE DELETED SO DON'T TOUCH CB
                             global_mutex.lock();
@@ -328,7 +333,7 @@ public:
             CCallbackMgr::SetRegister(cb, iCallback);
             for (auto & res: callbacks[iCallback].results) {
                 //TODO: timeout?
-                SteamAPICall_t api_id = results->addCallResult(iCallback, &(res[0]), res.size(), 0.0, false);
+                SteamAPICall_t api_id = results->addCallResult(iCallback, res.empty() ? nullptr : res.data(), res.size(), 0.0, false);
                 results->addCallBack(api_id, cb);
             }
         }
@@ -338,7 +343,7 @@ public:
         if (dont_post_if_already) {
             for (auto & r : callbacks[iCallback].results) {
                 if (r.size() == size) {
-                    if (memcmp(&(r[0]), result, size) == 0) {
+                    if (size == 0 || (result != nullptr && memcmp(r.data(), result, size) == 0)) {
                         //cb already posted
                         return;
                     }
@@ -347,8 +352,10 @@ public:
         }
 
         std::vector<char> temp;
-        temp.resize(size);
-        memcpy(&(temp[0]), result, size);
+        if (size > 0 && result != nullptr) {
+            temp.resize(size);
+            memcpy(temp.data(), result, size);
+        }
         callbacks[iCallback].results.push_back(temp);
         for (auto cb: callbacks[iCallback].callbacks) {
             SteamAPICall_t api_id = results->addCallResult(iCallback, result, size, timeout, false);
