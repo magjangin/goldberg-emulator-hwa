@@ -971,6 +971,7 @@ void SetLobbyMemberData( CSteamID steamIDLobby, const char *pchKey, const char *
 bool SendLobbyChatMsg( CSteamID steamIDLobby, const void *pvMsgBody, int cubMsgBody )
 {
     PRINT_DEBUG("SendLobbyChatMsg %i\n", cubMsgBody);
+    if (!pvMsgBody || cubMsgBody < 0) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Lobby *lobby = get_lobby(steamIDLobby);
     if (!lobby || lobby->deleted()) return false;
