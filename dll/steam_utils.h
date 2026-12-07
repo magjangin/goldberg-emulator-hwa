@@ -393,16 +393,21 @@ int FilterText( char* pchOutFilteredText, uint32 nByteSizeOutFilteredText, const
 int FilterText( ETextFilteringContext eContext, CSteamID sourceSteamID, const char *pchInputMessage, char *pchOutFilteredText, uint32 nByteSizeOutFilteredText )
 {
     PRINT_DEBUG("FilterText\n");
-    if (!nByteSizeOutFilteredText) return 0;
-    unsigned len = strlen(pchInputMessage);
-    if (!len) return 0;
-    len += 1;
-    if (len > nByteSizeOutFilteredText) len = nByteSizeOutFilteredText;
-    len -= 1;
+    if (!pchOutFilteredText || !nByteSizeOutFilteredText) return 0;
+    if (!pchInputMessage) {
+        pchOutFilteredText[0] = '\0';
+        return 0;
+    }
+    size_t len = strlen(pchInputMessage);
+    if (len >= nByteSizeOutFilteredText) {
+        len = nByteSizeOutFilteredText - 1;
+    }
 
-    memcpy(pchOutFilteredText, pchInputMessage, len);
-    pchOutFilteredText[len] = 0;
-    return len;
+    if (len > 0) {
+        memcpy(pchOutFilteredText, pchInputMessage, len);
+    }
+    pchOutFilteredText[len] = '\0';
+    return static_cast<int>(len);
 }
 
 
