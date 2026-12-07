@@ -147,7 +147,16 @@ private:
         detection_cancelled(false)
     {
         std::wstring tmp(4096, L'\0');
-        tmp.resize(GetSystemDirectoryW(&tmp[0], tmp.size()));
+        UINT sysdir_len = GetSystemDirectoryW(tmp.data(), static_cast<UINT>(tmp.size()));
+        if (sysdir_len > 0 && sysdir_len < tmp.size()) {
+            tmp.resize(sysdir_len);
+        } else if (sysdir_len >= tmp.size()) {
+            tmp.resize(sysdir_len);
+            UINT sysdir_len2 = GetSystemDirectoryW(tmp.data(), static_cast<UINT>(tmp.size()));
+            tmp.resize((sysdir_len2 > 0 && sysdir_len2 < tmp.size()) ? sysdir_len2 : 0);
+        } else {
+            tmp.clear();
+        }
         _SystemDir = System::Encoding::WCharToUtf8(tmp);
 
         System::String::ToLower(_SystemDir);
