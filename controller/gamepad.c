@@ -405,11 +405,13 @@ void GamepadUpdate(void) {
 
 static int adjust_values_trigger(double min, double max, double value)
 {
+	if (max == min) return 0;
 	return (((value + (0 - min)) / (max - min)) * 255.0);
 }
 
 static int adjust_values_stick(double min, double max, double value)
 {
+	if (max == min) return 0;
 	return (((value + (0 - min)) / (max - min)) * (65535.0)) - 32768.0;
 }
 

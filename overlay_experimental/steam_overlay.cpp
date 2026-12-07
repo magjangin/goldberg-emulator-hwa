@@ -568,7 +568,10 @@ void Steam_Overlay::BuildFriendWindow(Friend const& frd, friend_window_state& st
             }
         }
 
-        ImGui::InputTextMultiline("##chat_history", &state.chat_history[0], state.chat_history.length(), { -1.0f, -2.0f * ImGui::GetFontSize() }, ImGuiInputTextFlags_ReadOnly);
+        static char empty_chat_buf[1] = "";
+        char* chat_buf = state.chat_history.empty() ? empty_chat_buf : &state.chat_history[0];
+        size_t chat_buf_size = state.chat_history.empty() ? 1 : (state.chat_history.length() + 1);
+        ImGui::InputTextMultiline("##chat_history", chat_buf, chat_buf_size, { -1.0f, -2.0f * ImGui::GetFontSize() }, ImGuiInputTextFlags_ReadOnly);
         // TODO: Fix the layout of the chat line + send button.
         // It should be like this: chat input should fill the window size minus send button size (button size is fixed)
         // |------------------------------|
