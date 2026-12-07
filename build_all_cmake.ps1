@@ -1,5 +1,6 @@
 param(
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$Package
 )
 
 $ErrorActionPreference = "Stop"
@@ -55,3 +56,9 @@ Copy-Item "build_cmake_x64_experimental/Release/steamclient64.dll" "release/expe
 Copy-Item "build_cmake_x64_experimental/Release/steamnetworkingsockets64.dll" "release/experimental/" -Force
 
 Write-Host "All builds completed successfully!"
+
+if ($Package) {
+    Write-Host "Packaging release archive..."
+    Compress-Archive -Path "release\*" -DestinationPath "Goldberg_Emulator_Preservation_Build.zip" -Force
+    Write-Host "Created Goldberg_Emulator_Preservation_Build.zip"
+}
