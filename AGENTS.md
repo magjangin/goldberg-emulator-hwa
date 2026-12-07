@@ -1,6 +1,6 @@
 # goldberg_emulator-0.2.5 — 인수인계 문서 (AGENTS.md)
 
-> 최종 갱신일: 2026-12-06. 저장소 전수 감사·병목 개선·CMake 4타겟(x86/x64 일반·실험적) 빌드 검증을 완료한 뒤 최신화했다.
+> 최종 갱신일: 2026-12-07. v1.0.2 ~ v1.0.11 10단계 전수 감사·안전성/병목 개선·CMake 4타겟(x86/x64 일반·실험적) 빌드 검증 및 릴리즈 배포를 완료한 뒤 최신화했다.
 
 ## 0. 프로젝트 개요
 
@@ -42,13 +42,14 @@
 
 ## 4. 핵심 수정 파일 및 파이프라인
 
-- `dll/settings.h`, `dll/settings.cpp`: `DLCs`/`mods` 해시 인덱스(`unordered_map`) 기반 $O(1)$ 조회, `getAppInstallPath` 미존재 키 삽입 방지
-- `dll/settings_parser.cpp`: `unlock_all_dlc.txt` 파싱(UTF-8 BOM 처리 포함) 및 `DLC.txt`, `app_paths.txt`, `leaderboards.txt`, `listen_port.txt`, `force_listen_port.txt`, `build_id.txt` 숫자 파싱 예외 안전성 확보
-- `dll/steam_apps.cpp`: `BIsSubscribedApp`, `BIsDlcInstalled`, `BGetDLCDataByIndex`(널 종료 보장), `GetAvailableGameLanguages`/`GetCurrentBetaName` 스레드 안전성, `GetLaunchCommandLine`
-- `dll/steam_user.h`: `RequestEncryptedAppTicket` 내 `getDLC(i, ...)` 인덱스 버그 수정
-- `dll/dll.cpp`: `steam_interfaces.txt` 빈 줄 및 `#` 주석 줄 무시 처리
-- `steamclient_loader/ColdClientLoader.cpp`: `GetPrivateProfileStringW` 버퍼 길이, 레지스트리 크기, `GetModuleFileNameW` `_countof` 버퍼 안전성 수정
-- `scripts/generate_emu_config.py`: 설정 생성 시 `unlock_all_dlc.txt` 자동 생성
+- `dll/base.h`, `dll/base.cpp`, `dll/dll.cpp`: `CCallbackMgr::SetUnregister` 비트 NOT(`~`) 수정, 빈 콜백 벡터 역참조 방어, `get_env_variable` 동적 재할당, `generate_account_id` UB 제거, `SteamAPI_GetSteamInstallPath` 버퍼/빈 경로 방어, `steam_interfaces.txt` 빈 줄 및 `#` 주석 줄 무시 처리
+- `dll/local_storage.cpp`, `dll/settings.h`, `dll/settings.cpp`, `dll/settings_parser.cpp`: `DLCs`/`mods` $O(1)$ 해시 인덱스 조회, UTF-8 다국어 닉네임 보존(`sanitize`), 빈 경로/문자열 `.back()`/`[0]` UB 제거, `load_json` 바이너리 모드 및 `tellg()` 실패 방어, `unlock_all_dlc.txt` 및 숫자 파싱 예외 안전성 확보
+- `dll/network.cpp`: `get_broadcast_info` 어댑터 초과 시 메모리 누수 수정, `recv_tcp` 실제 수신 길이 반영, `peek_buffer_tcp` 크기 오버플로우 및 16MB 초과 프레임 방어
+- `dll/appticket.h`, `dll/steam_user.h`, `dll/steam_user_stats.h`: `AppTicketV1::Deserialize` 오버플로우 방지, `RequestEncryptedAppTicket`/`GetEncryptedAppTicket` 음수/뮤텍스 안전성, `UpdateAvgRateStat` 읽기 크기·스택 OOB·0 나눗셈 버그 수정
+- `dll/steam_gameserver.cpp`, `dll/steam_matchmaking.h`, `dll/steam_utils.h`, `dll/steam_remote_storage.h`, `dll/steam_http.cpp`, `dll/steam_client.cpp`: `GetNextOutgoingPacket`/`SendLobbyChatMsg`/`FilterText`/`GetHTTPResponseBodyData` 입력·버퍼 방어, `FileReadAsyncComplete` `uint64_t` 오버플로우 방어 및 `std::vector` RAII 전환, 미사용 변수 제거
+- `overlay_experimental/Renderer_Detector.cpp`, `overlay_experimental/steam_overlay.cpp`, `controller/gamepad.c`: `GetSystemDirectoryW` 동적 재할당, ImGui 빈 채팅 버퍼 방어, `adjust_values_*` 0 나눗셈 방지
+- `steamclient.cpp`, `lobby_connect.cpp`, `steamclient_loader/ColdClientLoader.cpp`: `CreateInterface` 널/호출규약(`__cdecl`) 수정, `lobby_connect` 입력 복구·가변 버퍼·핸들 정리, `ColdClientLoader` 널 종료 및 실패 핸들 정리
+- `scripts/generate_emu_config.py`, `scripts/find_interfaces.ps1`, `build_all_cmake.ps1`: `URLError.reason`/15초 타임아웃/`game_id` 수정, `-AllMatches` 다중 매치·폴백 지원, `-Package` 아카이브 패키징 스위치 추가
 
 ## 5. 시도했다가 실패한 것들 및 주의사항 (Dead Ends)
 
@@ -62,7 +63,7 @@
   ```powershell
   powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1
   ```
-  - 기본 실행은 증분 병렬 빌드(`--parallel`), 클린 빌드가 필요하면 `-Clean` 스위치를 추가한다.
+  - 기본 실행은 증분 병렬 빌드(`--parallel`), 클린 빌드가 필요하면 `-Clean`, 릴리즈 zip 아카이브(`Goldberg_Emulator_Preservation_Build.zip`)까지 생성하려면 `-Package` 스위치를 추가한다.
   - 빌드 전제: Visual Studio CMake (`CMAKE_EXE`) 및 `H:/source/repos/vcpkg/scripts/buildsystems/vcpkg.cmake` (`protobuf:x86-windows-static`, `protobuf:x64-windows-static`).
 - **출력 경로:**
   - `release/` (`steam_api.dll`, `steam_api64.dll`)

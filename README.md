@@ -52,8 +52,8 @@ cmake --build . --target install
 Windows 환경에서는 루트 디렉터리의 통합 빌드 스크립트로 x86/x64 일반·실험적 빌드를 한 번에 병렬 빌드(`release/`, `release/experimental/` 출력)할 수 있습니다:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1
-# 클린 빌드가 필요한 경우:
-powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1 -Clean
+# 클린 빌드 및 릴리즈 zip 패키징까지 수행하는 경우:
+powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1 -Clean -Package
 ```
 
 ---
