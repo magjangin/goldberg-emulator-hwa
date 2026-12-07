@@ -433,18 +433,18 @@ bool UpdateAvgRateStat( const char *pchName, float flCountThisSession, double dS
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     char data[sizeof(float) + sizeof(float) + sizeof(double)];
-    int read_data = local_storage->get_data(Local_Storage::stats_storage_folder, stat_name, (char* )data, sizeof(*data));
+    int read_data = local_storage->get_data(Local_Storage::stats_storage_folder, stat_name, data, sizeof(data));
     float oldcount = 0;
     double oldsessionlength = 0;
     if (read_data == sizeof(data)) {
         memcpy(&oldcount, data + sizeof(float), sizeof(oldcount));
-        memcpy(&oldsessionlength, data + sizeof(float) + sizeof(double), sizeof(oldsessionlength));
+        memcpy(&oldsessionlength, data + sizeof(float) * 2, sizeof(oldsessionlength));
     }
 
     oldcount += flCountThisSession;
     oldsessionlength += dSessionLength;
 
-    float average = oldcount / oldsessionlength;
+    float average = (oldsessionlength > 0.0) ? static_cast<float>(oldcount / oldsessionlength) : 0.0f;
     memcpy(data, &average, sizeof(average));
     memcpy(data + sizeof(float), &oldcount, sizeof(oldcount));
     memcpy(data + sizeof(float) * 2, &oldsessionlength, sizeof(oldsessionlength));
