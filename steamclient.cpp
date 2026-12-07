@@ -11,7 +11,18 @@ extern "C" __declspec( dllexport )  void *CreateInterface( const char *pName, in
 {
     //PRINT_DEBUG("steamclient CreateInterface %s\n", pName);
     HMODULE steam_api = LoadLibraryA(DLL_NAME);
-    void *(__stdcall* create_interface)(const char*) = (void * (__stdcall *)(const char*))GetProcAddress(steam_api, "SteamInternal_CreateInterface");
+    if (!steam_api) {
+        if (pReturnCode) *pReturnCode = 1;
+        return nullptr;
+    }
 
-    return create_interface(pName);
+    void *(__cdecl* create_interface)(const char*) = (void * (__cdecl *)(const char*))GetProcAddress(steam_api, "SteamInternal_CreateInterface");
+    if (!create_interface) {
+        if (pReturnCode) *pReturnCode = 1;
+        return nullptr;
+    }
+
+    void *iface = create_interface(pName);
+    if (pReturnCode) *pReturnCode = iface ? 0 : 1;
+    return iface;
 }
