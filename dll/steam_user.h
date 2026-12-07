@@ -392,8 +392,9 @@ SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToIncl
     ticket.TicketV4.Reset();
 
     ticket.TicketV1.TicketVersion = 1;
-    if (pDataToInclude) {
-        ticket.TicketV1.UserData.assign((uint8_t*)pDataToInclude, (uint8_t*)pDataToInclude + cbDataToInclude);
+    uint32 safe_cb_data = (pDataToInclude && cbDataToInclude > 0) ? static_cast<uint32>(cbDataToInclude) : 0;
+    if (safe_cb_data > 0) {
+        ticket.TicketV1.UserData.assign((uint8_t*)pDataToInclude, (uint8_t*)pDataToInclude + safe_cb_data);
     }
 
     ticket.TicketV2.TicketVersion = 4;
@@ -418,7 +419,7 @@ SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToIncl
     SteamAppTicket_pb pb;
     pb.set_ticket_version_no(1);
     pb.set_crc_encryptedticket(0); // TODO: Find out how to compute the CRC
-    pb.set_cb_encrypteduserdata(cbDataToInclude);
+    pb.set_cb_encrypteduserdata(safe_cb_data);
     pb.set_cb_encrypted_appownershipticket(serialized.size() - 16);
     pb.mutable_encrypted_ticket()->assign(serialized.begin(), serialized.end()); // TODO: Find how to encrypt datas
 
@@ -431,7 +432,9 @@ SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToIncl
 bool GetEncryptedAppTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
 {
     PRINT_DEBUG("Steam_User::GetEncryptedAppTicket %i\n", cbMaxTicket);
-    unsigned int ticket_size = encrypted_app_ticket.size();
+    if (cbMaxTicket < 0) return false;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    unsigned int ticket_size = static_cast<unsigned int>(encrypted_app_ticket.size());
     if (!cbMaxTicket) {
         if (!pcbTicket) return false;
         *pcbTicket = ticket_size;
@@ -439,8 +442,8 @@ bool GetEncryptedAppTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )
     }
 
     if (!pTicket) return false;
-    if (ticket_size > cbMaxTicket) return false;
-    encrypted_app_ticket.copy((char *)pTicket, cbMaxTicket);
+    if (ticket_size > static_cast<unsigned int>(cbMaxTicket)) return false;
+    encrypted_app_ticket.copy((char *)pTicket, ticket_size);
     if (pcbTicket) *pcbTicket = ticket_size;
 
     return true;

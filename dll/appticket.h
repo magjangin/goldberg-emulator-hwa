@@ -26,14 +26,16 @@ struct AppTicketV1
         *reinterpret_cast<uint32_t*>(pBuffer) = TicketVersion;   pBuffer += 4;
         *reinterpret_cast<uint32_t*>(pBuffer) = UserData.size(); pBuffer += 4;
         *reinterpret_cast<uint32_t*>(pBuffer) = Unk2;            pBuffer += 4;
-        memcpy(pBuffer, UserData.data(), UserData.size());
+        if (!UserData.empty()) {
+            memcpy(pBuffer, UserData.data(), UserData.size());
+        }
 
         return buffer;
     }
 
     bool Deserialize(const uint8_t* pBuffer, size_t size)
     {
-        if (size < 16)
+        if (!pBuffer || size < 16)
             return false;
 
         uint32_t user_data_size;
@@ -42,12 +44,15 @@ struct AppTicketV1
         TicketVersion  = *reinterpret_cast<const uint32_t*>(pBuffer); pBuffer += 4;
         user_data_size = *reinterpret_cast<const uint32_t*>(pBuffer); pBuffer += 4;
 
-        if (size < (user_data_size + 16))
+        // Subtract 16 instead of adding to user_data_size to avoid uint32_t overflow.
+        if (size - 16 < user_data_size)
             return false;
 
         Unk2 = *reinterpret_cast<const uint32_t*>(pBuffer); pBuffer += 4;
         UserData.resize(user_data_size);
-        memcpy(UserData.data(), pBuffer, user_data_size);
+        if (user_data_size > 0) {
+            memcpy(UserData.data(), pBuffer, user_data_size);
+        }
 
         return true;
     }
