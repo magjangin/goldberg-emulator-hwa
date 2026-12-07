@@ -98,7 +98,7 @@ def download_achievement_images(game_id, image_names, output_folder):
             for u in ["https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/", "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/"]:
                 url = "{}{}/{}".format(u, game_id, name)
                 try:
-                    with urllib.request.urlopen(url) as response:
+                    with urllib.request.urlopen(url, timeout=15) as response:
                         image_data = response.read()
                         with open(os.path.join(output_folder, name), "wb") as f:
                             f.write(image_data)
@@ -107,7 +107,7 @@ def download_achievement_images(game_id, image_names, output_folder):
                 except urllib.error.HTTPError as e:
                     print("HTTPError downloading", url, e.code)
                 except urllib.error.URLError as e:
-                    print("URLError downloading", url, e.code)
+                    print("URLError downloading", url, e.reason)
             if not succeeded:
                 print("error could not download", name)
             q.task_done()
@@ -133,7 +133,7 @@ def generate_achievement_stats(client, game_id, output_directory, backup_directo
         out = get_stats_schema(client, game_id, x)
         if out is not None:
             if len(out.body.schema) > 0:
-                with open(os.path.join(backup_directory, 'UserGameStatsSchema_{}.bin'.format(appid)), 'wb') as f:
+                with open(os.path.join(backup_directory, 'UserGameStatsSchema_{}.bin'.format(game_id)), 'wb') as f:
                     f.write(out.body.schema)
                 achievements, stats = achievements_gen.generate_stats_achievements(out.body.schema, output_directory)
                 for ach in achievements:
@@ -184,11 +184,14 @@ def download_published_file(client, published_file_id, backup_directory):
         f.write(str(ugc_info.body))
 
     if len(file_details.file_url) > 0:
-        with urllib.request.urlopen(file_details.file_url) as response:
-            data = response.read()
-            with open(os.path.join(backup_directory, file_details.filename.replace("/", "_").replace("\\", "_")), "wb") as f:
-                f.write(data)
-            return data
+        try:
+            with urllib.request.urlopen(file_details.file_url, timeout=15) as response:
+                data = response.read()
+                with open(os.path.join(backup_directory, file_details.filename.replace("/", "_").replace("\\", "_")), "wb") as f:
+                    f.write(data)
+                return data
+        except (urllib.error.HTTPError, urllib.error.URLError) as e:
+            print("Error downloading published file", published_file_id, e)
         return None
     else:
         print("Could not download file", published_file_id, "no url (you can ignore this if the game doesn't need a controller config)")
@@ -201,18 +204,18 @@ def get_inventory_info(client, game_id):
         })
 
 def generate_inventory(client, game_id):
-    inventory = get_inventory_info(client, appid)
-    if inventory.header.eresult != EResult.OK:
+    inventory = get_inventory_info(client, game_id)
+    if inventory is None or inventory.header.eresult != EResult.OK:
         return None
 
     url = "https://api.steampowered.com/IGameInventory/GetItemDefArchive/v0001?appid={}&digest={}".format(game_id, inventory.body.digest)
     try:
-        with urllib.request.urlopen(url) as response:
+        with urllib.request.urlopen(url, timeout=15) as response:
             return response.read()
     except urllib.error.HTTPError as e:
         print("HTTPError getting", url, e.code)
     except urllib.error.URLError as e:
-        print("URLError getting", url, e.code)
+        print("URLError getting", url, e.reason)
     return None
 
 def get_dlc(raw_infos):
@@ -248,6 +251,9 @@ for appid in appids:
     print("outputting config to", out_dir)
 
     raw = client.get_product_info(apps=[appid])
+    if not raw or "apps" not in raw or appid not in raw["apps"]:
+        print("failed to get product info for appid", appid)
+        continue
     game_info = raw["apps"][appid]
 
     if "common" in game_info:

@@ -24,14 +24,13 @@ else
   }
 }
 
-function findinterface
-
-($api)
+function findinterface($api, [string]$pattern = "$api[0-9]{3}")
 {
-  $str = Select-String "$api[0-9][0-9][0-9]" $fi
-  if( $str -match "$api[0-9]{3}" )
-  {
-    Write-Output "$($matches[0])"
+  $results = Select-String -Pattern $pattern -Path $fi -AllMatches
+  foreach ($r in $results) {
+    foreach ($m in $r.Matches) {
+      Write-Output $m.Value
+    }
   }
 }
 
@@ -50,7 +49,12 @@ findinterface STEAMREMOTESTORAGE_INTERFACE_VERSION   | Out-File -Encoding ASCII 
 findinterface STEAMSCREENSHOTS_INTERFACE_VERSION     | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
 findinterface STEAMHTTP_INTERFACE_VERSION            | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
 findinterface STEAMUNIFIEDMESSAGES_INTERFACE_VERSION | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMCONTROLLER_INTERFACE_VERSION      | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
+$ctrl = findinterface STEAMCONTROLLER_INTERFACE_VERSION
+if ($ctrl) {
+  $ctrl | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
+} else {
+  findinterface STEAMCONTROLLER_INTERFACE_VERSION "STEAMCONTROLLER_INTERFACE_VERSION" | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
+}
 findinterface STEAMUGC_INTERFACE_VERSION             | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
 findinterface STEAMAPPLIST_INTERFACE_VERSION         | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
 findinterface STEAMMUSIC_INTERFACE_VERSION           | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
