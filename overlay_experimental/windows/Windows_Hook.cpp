@@ -112,7 +112,7 @@ bool Windows_Hook::StartHook(std::function<bool(bool)>& _key_combination_callbac
         for (auto& entry : hook_array)
         {
             *entry.func_ptr = libUser32.GetSymbol<void*>(entry.func_name);
-            if (entry.func_ptr == nullptr)
+            if (*entry.func_ptr == nullptr)
             {
                 SPDLOG_ERROR("Failed to hook Windows: Events function {} missing.", entry.func_name);
                 return false;
@@ -326,7 +326,7 @@ LRESULT CALLBACK Windows_Hook::HookWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, 
 
     ++inst->_RecurseCallCount;
     // Call the overlay window procedure
-    auto res = CallWindowProc(Windows_Hook::Inst()->_GameWndProc, hWnd, uMsg, wParam, lParam);
+    LRESULT res = inst->_GameWndProc ? CallWindowProc(inst->_GameWndProc, hWnd, uMsg, wParam, lParam) : DefWindowProc(hWnd, uMsg, wParam, lParam);
     --inst->_RecurseCallCount;
     return res;
 }
@@ -334,14 +334,18 @@ LRESULT CALLBACK Windows_Hook::HookWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, 
 UINT WINAPI Windows_Hook::MyGetRawInputBuffer(PRAWINPUT pData, PUINT pcbSize, UINT cbSizeHeader)
 {
     Windows_Hook* inst = Windows_Hook::Inst();
-    int res = inst->GetRawInputBuffer(pData, pcbSize, cbSizeHeader);
-    if (!inst->_Initialized)
+    UINT res = inst->GetRawInputBuffer(pData, pcbSize, cbSizeHeader);
+    if (!inst->_Initialized || res == static_cast<UINT>(-1))
         return res;
 
     if (pData != nullptr)
     {
-        for (int i = 0; i < res; ++i)
-            RawEvent(pData[i]);
+        PRAWINPUT cur = pData;
+        for (UINT i = 0; i < res; ++i)
+        {
+            RawEvent(*cur);
+            cur = NEXTRAWINPUTBLOCK(cur);
+        }
     }
 
     if (!inst->_KeyCombinationCallback(false))
@@ -353,8 +357,8 @@ UINT WINAPI Windows_Hook::MyGetRawInputBuffer(PRAWINPUT pData, PUINT pcbSize, UI
 UINT WINAPI Windows_Hook::MyGetRawInputData(HRAWINPUT hRawInput, UINT uiCommand, LPVOID pData, PUINT pcbSize, UINT cbSizeHeader)
 {
     Windows_Hook* inst = Windows_Hook::Inst();
-    auto res = inst->GetRawInputData(hRawInput, uiCommand, pData, pcbSize, cbSizeHeader);
-    if (!inst->_Initialized || pData == nullptr)
+    UINT res = inst->GetRawInputData(hRawInput, uiCommand, pData, pcbSize, cbSizeHeader);
+    if (!inst->_Initialized || pData == nullptr || res == static_cast<UINT>(-1))
         return res;
 
     if (uiCommand == RID_INPUT && res == sizeof(RAWINPUT))
@@ -363,8 +367,11 @@ UINT WINAPI Windows_Hook::MyGetRawInputData(HRAWINPUT hRawInput, UINT uiCommand,
     if (!inst->_KeyCombinationCallback(false))
         return res;
 
-    memset(pData, 0, *pcbSize);
-    *pcbSize = 0;
+    if (pcbSize != nullptr)
+    {
+        memset(pData, 0, *pcbSize);
+        *pcbSize = 0;
+    }
     return 0;
 }
 

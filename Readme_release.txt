@@ -6,7 +6,7 @@
 에뮬레이터 옆에 게임의 AppID가 적힌 steam_appid.txt 파일을 생성해 배치합니다. (이미 존재한다면 그대로 둡니다.)
 
 만약 게임에 적용된 기존 오리지널 스팀 API 파일이 2016년 5월 이전 버전이고(파일 속성 -> 디지털 서명 -> 타임스탬프에서 확인 가능) 에뮬레이터를 적용했을 때 게임이 정상 작동하지 않는다면, 에뮬레이터 바로 옆에 steam_interfaces.txt 파일을 추가해야 할 수 있습니다. 
-이 파일은 에뮬레이터가 사용할 각 스팀 인터페이스의 버전을 설정합니다. (레지던트 이블 5용 예시 파일이 제공되어 있습니다.)
+이 파일은 에뮬레이터가 사용할 각 스팀 인터페이스의 버전을 설정합니다. (레지던트 이블 5용 예시 파일이 제공되어 있으며, 빈 줄 및 `#`으로 시작하는 주석 줄은 자동으로 무시됩니다.)
 - 윈도우 사용자의 경우: tools 폴더에 있는 도구를 사용해 steam_interfaces.txt를 자동 생성할 수 있습니다.
 - 리눅스 사용자의 경우: linux/tools 폴더 또는 소스 저장소의 scripts 폴더에 있는 스크립트를 사용하여 생성할 수 있습니다.
 - 또는 헥스 에디터로 오리지널 DLL 파일을 열어 "SteamUser0" 과 같은 문자열을 직접 찾아서 버전을 적거나, 해당 게임에서 작동하는 타 크랙의 설정 파일을 참조하여 직접 작성할 수도 있습니다.
@@ -40,11 +40,12 @@ DLC:
 그 안에 DLC.txt 파일을 작성해 넣습니다. (경로: steam_settings\DLC.txt)
 DLC.txt 파일이 생성되어 있는 경우, 에뮬레이터는 오직 해당 파일 내에 기재된 DLC만 잠금 해제합니다. (파일이 비어있다면 모든 DLC가 잠깁니다.)
 작성 포맷: appid=DLC 이름 (한 줄에 하나씩 작성)
-만약 DLC.txt 파일로 게임에 DLC 목록을 제공하면서도 모든 DLC를 강제로 잠금 해제하고 싶다면, steam_settings\unlock_all_dlc.txt 파일을 생성해 주시면 됩니다.
+만약 DLC.txt 파일로 게임에 DLC 목록을 제공하면서도 모든 DLC를 강제로 잠금 해제하고 싶다면, steam_settings\unlock_all_dlc.txt 파일을 생성해 주시면 됩니다. (파일이 비어 있거나 1/true 등을 적으면 전체 DLC 강제 해제, 0/false/disable을 적으면 전체 해제를 비활성화하고 DLC.txt 목록만 적용합니다. 모든 텍스트 설정 파일은 UTF-8 BOM을 자동으로 무시합니다.)
 예시 형식은 steam_settings.EXAMPLE 폴더를 참고해 주세요.
 
 언어 지원 (Languages):
 게임이 지원하는 언어 목록을 적어 둔 steam_settings\supported_languages.txt 파일을 구성할 수 있습니다. 에뮬레이터에 전역 설정된 언어가 이 목록에 지원되지 않는 언어일 경우, 자동으로 이 목록의 첫 번째 언어로 대체되어 적용됩니다.
+또한 GetAvailableGameLanguages() 반환값을 직접 지정하려면 steam_settings\settings\available_languages.txt 파일(한 줄에 언어 하나)을 작성할 수 있습니다.
 예시 형식은 steam_settings.EXAMPLE 폴더를 참고해 주세요.
 
 디포 (Depots):
@@ -108,8 +109,9 @@ items.json은 게임 내 전체 아이템 목록 정의를 의미하고, default
 - 디폴트값: 통계에 지정할 수치 형태의 기본값
 `scripts\stats_schema_achievement_gen\achievements_gen.py` 스크립트를 사용하면 스팀의 stats bin 파일에서 통계 초기 설정을 자동 추출할 수도 있습니다.
 
-빌드 ID (Build id):
+빌드 ID 및 베타 브랜치 (Build id / Beta name):
 게임이 식별용 빌드 ID를 올바르게 보지 못할 경우, 직접 지정할 수 있도록 steam_settings\build_id.txt 파일을 작성해 넣습니다.
+현재 베타 브랜치 이름(GetCurrentBetaName, 기본값 `public`)을 지정하려면 steam_settings\settings\beta_name.txt 파일을 작성해 넣습니다.
 예시가 steam_settings.EXAMPLE 폴더에 동봉되어 있습니다.
 
 SteamHTTP 통신 모의:

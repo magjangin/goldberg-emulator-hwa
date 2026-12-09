@@ -48,7 +48,7 @@ Settings::Settings(CSteamID steam_id, CGameID game_id, std::string name, std::st
     }
 
     auto lang = sanitize(language);
-    std::transform(lang.begin(), lang.end(), lang.begin(), ::tolower);
+    std::transform(lang.begin(), lang.end(), lang.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     lang.erase(std::remove(lang.begin(), lang.end(), ' '), lang.end());
     this->language = lang;
     this->lobby_id = k_steamIDNil;

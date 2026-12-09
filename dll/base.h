@@ -129,6 +129,7 @@ public:
     }
 
     void addCallBack(SteamAPICall_t api_call, class CCallbackBase *cb) {
+        if (!cb) return;
         auto cb_result = std::find_if(callresults.begin(), callresults.end(), [api_call](struct Steam_Call_Result const& item) { return item.api_call == api_call; });
         if (cb_result != callresults.end()) {
             cb_result->callbacks.push_back(cb);
@@ -221,10 +222,13 @@ public:
         this->cb_all = cb_all;
     }
 
+    int run_depth = 0;
+
     void runCallResults() {
-        unsigned long current_size = callresults.size();
-        for (unsigned i = 0; i < current_size; ++i) {
-            unsigned index = i;
+        ++run_depth;
+        size_t current_size = callresults.size();
+        for (size_t i = 0; i < current_size && i < callresults.size(); ++i) {
+            size_t index = i;
 
             if (!callresults[index].to_delete) {
                 if (callresults[index].can_execute()) {
@@ -240,6 +244,7 @@ public:
                     if (callresults[index].has_cb()) {
                         std::vector<class CCallbackBase *> temp_cbs = callresults[index].callbacks;
                         for (auto & cb : temp_cbs) {
+                            if (!cb) continue;
                             PRINT_DEBUG("Calling callresult %p %i\n", cb, cb->GetICallback());
                             global_mutex.unlock();
                             //TODO: unlock relock doesn't work if mutex was locked more than once.
@@ -263,8 +268,9 @@ public:
                         data.m_cubParam = result.size();
 
                         for (auto & cb: callbacks) {
+                            if (!cb) continue;
+                            if (std::find(completed_callbacks.begin(), completed_callbacks.end(), cb) == completed_callbacks.end()) continue;
                             PRINT_DEBUG("Call complete cb %i %p %llu\n", iCallback, cb, api_call);
-                            //TODO: check if this is a problem or not.
                             SteamAPICallCompleted_t temp = data;
                             global_mutex.unlock();
                             cb->Run(&temp);
@@ -290,17 +296,20 @@ public:
             }
         }
 
-        PRINT_DEBUG("runCallResults erase to_delete\n");
-        auto c = std::begin(callresults);
-        while (c != std::end(callresults)) {
-            if (c->to_delete) {
-                if (c->timed_out()) {
-                    c = callresults.erase(c);
+        --run_depth;
+        if (run_depth == 0) {
+            PRINT_DEBUG("runCallResults erase to_delete\n");
+            auto c = std::begin(callresults);
+            while (c != std::end(callresults)) {
+                if (c->to_delete) {
+                    if (c->timed_out()) {
+                        c = callresults.erase(c);
+                    } else {
+                        ++c;
+                    }
                 } else {
                     ++c;
                 }
-            } else {
-                ++c;
             }
         }
     }

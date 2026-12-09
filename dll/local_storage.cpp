@@ -28,6 +28,9 @@
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_STATIC
+#if defined(__WINDOWS__)
+#define STBIW_WINDOWS_UTF8
+#endif
 #include "../stb/stb_image_write.h"
 
 struct File_Data {
@@ -440,9 +443,13 @@ std::string Local_Storage::get_user_appdata_path()
 
 static std::string replace_with(std::string s, std::string const &old, const char *new_str)
 {
-    int pos;
-    while ((pos = s.find(old)) != std::string::npos)
+    if (old.empty()) return s;
+    size_t pos = 0;
+    size_t new_len = strlen(new_str);
+    while ((pos = s.find(old, pos)) != std::string::npos) {
         s.replace(pos, old.length(), new_str);
+        pos += new_len;
+    }
 
     return s;
 }
@@ -465,6 +472,11 @@ static std::string sanitize_file_name(std::string name)
     name = replace_with(name, "*", ".ASTERISK.");
     name = replace_with(name, "\"", ".QUOTE.");
     name = replace_with(name, "?", ".Q_MARK.");
+    name = replace_with(name, "<", ".LT.");
+    name = replace_with(name, ">", ".GT.");
+    while (name.find(std::string("..") + PATH_SEPARATOR) != std::string::npos) {
+        name = replace_with(name, std::string("..") + PATH_SEPARATOR, "");
+    }
 
     return name;
 }
@@ -480,6 +492,8 @@ static std::string desanitize_file_name(std::string name)
     name = replace_with(name, ".ASTERISK.", "*");
     name = replace_with(name, ".QUOTE.", "\"");
     name = replace_with(name, ".Q_MARK.", "?");
+    name = replace_with(name, ".LT.", "<");
+    name = replace_with(name, ".GT.", ">");
 
     return name;
 }
@@ -496,6 +510,7 @@ Local_Storage::Local_Storage(std::string save_directory)
 void Local_Storage::setAppId(uint32 appid)
 {
     this->appid = std::to_string(appid) + PATH_SEPARATOR;
+    cached_files_by_folder.clear();
 }
 
 int Local_Storage::store_file_data(std::string folder, std::string file, char *data, unsigned int length)
@@ -558,6 +573,7 @@ int Local_Storage::store_data(std::string folder, std::string file, char *data, 
         folder.append(PATH_SEPARATOR);
     }
 
+    cached_files_by_folder.erase(folder);
     return store_file_data(save_directory + appid + folder, file, data, length);
 }
 
@@ -607,7 +623,15 @@ int Local_Storage::count_files(std::string folder)
         folder.append(PATH_SEPARATOR);
     }
 
-    return static_cast<int>(get_filenames_recursive(save_directory + appid + folder).size());
+    std::vector<struct File_Data> files = get_filenames_recursive(save_directory + appid + folder);
+    std::vector<std::string> names;
+    names.reserve(files.size());
+    for (auto &f : files) {
+        names.push_back(std::move(f.name));
+    }
+    int count = static_cast<int>(names.size());
+    cached_files_by_folder[folder] = std::move(names);
+    return count;
 }
 
 bool Local_Storage::file_exists(std::string folder, std::string file)
@@ -639,6 +663,7 @@ bool Local_Storage::file_delete(std::string folder, std::string file)
         folder.append(PATH_SEPARATOR);
     }
 
+    cached_files_by_folder.erase(folder);
     std::string full_path = save_directory + appid + folder + file;
 #if defined(STEAM_WIN32)
     return _wremove(utf8_decode(full_path).c_str()) == 0;
@@ -673,10 +698,21 @@ bool Local_Storage::iterate_file(std::string folder, int index, char *output_fil
         folder.append(PATH_SEPARATOR);
     }
 
-    std::vector<struct File_Data> files = get_filenames_recursive(save_directory + appid + folder);
+    auto it = cached_files_by_folder.find(folder);
+    if (it == cached_files_by_folder.end()) {
+        std::vector<struct File_Data> scanned = get_filenames_recursive(save_directory + appid + folder);
+        std::vector<std::string> names;
+        names.reserve(scanned.size());
+        for (auto &f : scanned) {
+            names.push_back(std::move(f.name));
+        }
+        it = cached_files_by_folder.emplace(folder, std::move(names)).first;
+    }
+
+    const std::vector<std::string> &files = it->second;
     if (index < 0 || static_cast<size_t>(index) >= files.size()) return false;
 
-    std::string name = desanitize_file_name(files[index].name);
+    std::string name = desanitize_file_name(files[index]);
     if (output_size) *output_size = file_size(folder, name);
 #if defined(STEAM_WIN32)
     name = replace_with(name, PATH_SEPARATOR, "/");
@@ -689,6 +725,7 @@ bool Local_Storage::iterate_file(std::string folder, int index, char *output_fil
 
 bool Local_Storage::update_save_filenames(std::string folder)
 {
+    cached_files_by_folder.clear();
     std::vector<struct File_Data> files = get_filenames_recursive(save_directory + appid + folder);
 
     for (auto &f : files) {
@@ -703,7 +740,11 @@ bool Local_Storage::update_save_filenames(std::string folder)
             std::string from = (save_directory + appid + folder + PATH_SEPARATOR + path);
             to = (save_directory + appid + folder + PATH_SEPARATOR + to);
             PRINT_DEBUG("Local_Storage::update_save_filenames renaming %s to %s\n", from.c_str(), to.c_str());
+#if defined(STEAM_WIN32)
+            if (_wrename(utf8_decode(from).c_str(), utf8_decode(to).c_str()) < 0) {
+#else
             if (std::rename(from.c_str(), to.c_str()) < 0) {
+#endif
                 PRINT_DEBUG("ERROR RENAMING\n");
             }
         }
@@ -788,12 +829,15 @@ bool Local_Storage::write_json_file(std::string folder, std::string const&file, 
 std::vector<image_pixel_t> Local_Storage::load_image(std::string const& image_path)
 {
     std::vector<image_pixel_t> res;
-    int width, height;
+    int width = 0, height = 0;
     image_pixel_t* img = (image_pixel_t*)stbi_load(image_path.c_str(), &width, &height, nullptr, 4);
     if (img != nullptr)
     {
-        res.resize(width*height);
-        std::copy(img, img + width * height, res.begin());
+        if (width > 0 && height > 0) {
+            size_t pixel_count = static_cast<size_t>(width) * static_cast<size_t>(height);
+            res.resize(pixel_count);
+            std::copy(img, img + pixel_count, res.begin());
+        }
 
         stbi_image_free(img);
     }
@@ -804,6 +848,7 @@ std::vector<image_pixel_t> Local_Storage::load_image(std::string const& image_pa
 
 bool Local_Storage::save_screenshot(std::string const& image_path, uint8_t* img_ptr, int32_t width, int32_t height, int32_t channels)
 {
+    if (!img_ptr || width <= 0 || height <= 0 || channels <= 0) return false;
     std::string screenshot_path = std::move(save_directory + appid + screenshots_folder + PATH_SEPARATOR); 
     create_directory(screenshot_path);
     screenshot_path += image_path;

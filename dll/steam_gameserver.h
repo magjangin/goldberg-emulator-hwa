@@ -51,8 +51,8 @@ public ISteamGameServer
     bool call_servers_disconnected = false;
     Gameserver server_data;
 
-    uint32 flags;
-    bool policy_response_called;
+    uint32 flags = 0;
+    bool policy_response_called = false;
 
     std::chrono::high_resolution_clock::time_point last_sent_server_info;
     Auth_Ticket_Manager *ticket_manager;

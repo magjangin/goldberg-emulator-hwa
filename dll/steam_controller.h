@@ -287,12 +287,13 @@ Steam_Controller(class Settings *settings, class SteamCallResults *callback_resu
     set_handles(settings->controller_settings.action_sets);
     disabled = !action_handles.size();
     initialized = false;
+    rumble_thread_data = nullptr;
 }
 
 ~Steam_Controller()
 {
+    Shutdown();
     //TODO rm network callbacks
-    //TODO rumble thread
     this->run_every_runcb->remove(&Steam_Controller::steam_run_every_runcb, this);
 }
 
@@ -938,8 +939,9 @@ void TriggerVibration( ControllerHandle_t controllerHandle, unsigned short usLef
     rumble_length_ms = 100;
 #endif
 
-    unsigned gamepad_device = (controllerHandle - 1);
-    if (gamepad_device > GAMEPAD_COUNT) return;
+    if (!rumble_thread_data || controllerHandle == 0) return;
+    unsigned gamepad_device = static_cast<unsigned>(controllerHandle - 1);
+    if (gamepad_device >= GAMEPAD_COUNT) return;
     rumble_thread_data->rumble_mutex.lock();
     rumble_thread_data->data[gamepad_device].new_data = true;
     rumble_thread_data->data[gamepad_device].left = usLeftSpeed;

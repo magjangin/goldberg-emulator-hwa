@@ -106,15 +106,15 @@ bool GetImageSize( int iImage, uint32 *pnWidth, uint32 *pnHeight )
 bool GetImageRGBA( int iImage, uint8 *pubDest, int nDestBufferSize )
 {
     PRINT_DEBUG("GetImageRGBA %i\n", iImage);
-    if (!iImage || !pubDest || !nDestBufferSize) return false;
+    if (!iImage || !pubDest || nDestBufferSize <= 0) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     auto image = settings->images.find(iImage);
     if (image == settings->images.end()) return false;
 
-    unsigned size = image->second.data.size();
-    if (nDestBufferSize < size) size = nDestBufferSize;
-    image->second.data.copy((char *)pubDest, nDestBufferSize);
+    size_t size = image->second.data.size();
+    if (static_cast<size_t>(nDestBufferSize) < size) size = static_cast<size_t>(nDestBufferSize);
+    image->second.data.copy((char *)pubDest, size);
     return true;
 }
 

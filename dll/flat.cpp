@@ -5402,7 +5402,7 @@ STEAMAPI_API steam_bool SteamAPI_ISteamVideo_GetOPFStringForApp( ISteamVideo* se
     return self->GetOPFStringForApp(unVideoAppID, pchBuffer, pnBufferSize);
 }
 
-ISteamTV *SteamAPI_SteamTV_v001()
+STEAMAPI_API ISteamTV *SteamAPI_SteamTV_v001()
 {
     return (ISteamTV *)get_steam_client()->GetISteamGenericInterface(flat_hsteamuser(), flat_hsteampipe(), "STEAMTV_INTERFACE_V001");
 }

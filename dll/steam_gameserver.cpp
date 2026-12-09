@@ -421,10 +421,14 @@ bool Steam_GameServer::BSetServerType( uint32 unServerFlags, uint32 unGameIP, ui
     server_data.set_query_port(usQueryPort);
     server_data.set_spectator_port(unSpectatorPort);
 
-    std::string version(pchVersion);
-    version.erase(std::remove(version.begin(), version.end(), ' '), version.end());
-    version.erase(std::remove(version.begin(), version.end(), '.'), version.end());
-    server_data.set_version(stoi(version));
+    if (pchVersion) {
+        std::string version(pchVersion);
+        version.erase(std::remove(version.begin(), version.end(), ' '), version.end());
+        version.erase(std::remove(version.begin(), version.end(), '.'), version.end());
+        try {
+            server_data.set_version(std::stoi(version));
+        } catch (...) {}
+    }
     flags = unServerFlags;
 
     //TODO?

@@ -34,6 +34,7 @@ struct Steam_Matchmaking_Servers_Direct_IP_Request {
 struct Steam_Matchmaking_Servers_Gameserver {
     Gameserver server;
     std::chrono::high_resolution_clock::time_point last_recv;
+    gameserveritem_t cached_details;
 };
 
 struct Steam_Matchmaking_Request {

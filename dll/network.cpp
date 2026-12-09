@@ -443,7 +443,10 @@ static unsigned long peek_buffer_tcp(struct TCP_Socket &socket)
 
     memcpy(&length, socket.recv_buffer.data(), sizeof(length));
     // Guard against malformed oversized frames or size_t addition overflow.
-    if (length == 0 || length > (16u * 1024u * 1024u)) return 0;
+    if (length == 0 || length > (16u * 1024u * 1024u)) {
+        kill_tcp_socket(socket);
+        return 0;
+    }
     if (sizeof(length) + static_cast<size_t>(length) > socket.recv_buffer.size()) return 0;
 
     return length;
@@ -472,15 +475,23 @@ static bool recv_tcp(struct TCP_Socket &socket)
     if (is_socket_valid(socket.sock)) {
         unsigned int size = receive_buffer_amount(socket.sock);
         if (size > 0) {
+            constexpr size_t MAX_TCP_RECV_BUFFER = 32u * 1024u * 1024u;
             size_t old_size = socket.recv_buffer.size();
+            if (old_size >= MAX_TCP_RECV_BUFFER || size > MAX_TCP_RECV_BUFFER - old_size) {
+                kill_tcp_socket(socket);
+                return false;
+            }
             socket.recv_buffer.resize(old_size + size);
-            int len = recv(socket.sock, &(socket.recv_buffer[old_size]), size, MSG_NOSIGNAL);
+            int len = recv(socket.sock, &(socket.recv_buffer[old_size]), static_cast<int>(size), MSG_NOSIGNAL);
             if (len > 0) {
                 socket.recv_buffer.resize(old_size + static_cast<size_t>(len));
                 socket.received_data = true;
                 return true;
             }
             socket.recv_buffer.resize(old_size);
+            if (len == 0) {
+                kill_tcp_socket(socket);
+            }
         }
     }
 
@@ -530,6 +541,7 @@ std::set<IP_PORT> Networking::resolve_ip(std::string dns)
                 ips.insert(addr);
             }
         }
+        freeaddrinfo(result);
     }
 
     return ips;
@@ -766,11 +778,11 @@ Networking::Networking(CSteamID id, uint32 appid, uint16 port, std::set<IP_PORT>
     own_ip = 0x7F000001;
     last_run = std::chrono::high_resolution_clock::now();
     this->appid = appid;
+    udp_socket = static_cast<sock_t>(-1);
+    tcp_socket = static_cast<sock_t>(-1);
+    enabled = false;
 
     if (disable_sockets) {
-        enabled = false;
-        udp_socket = -1;
-        tcp_socket = -1;
         return;
     }
 
@@ -807,9 +819,11 @@ Networking::Networking(CSteamID id, uint32 appid, uint16 port, std::set<IP_PORT>
 
         if (!is_socket_valid(udp_socket)) {
             PRINT_DEBUG("UDP: could not bind socket\n");
+            kill_socket(sock);
         }
     } else {
         PRINT_DEBUG("UDP: could not initialize %i\n", get_last_error());
+        if (is_socket_valid(sock)) kill_socket(sock);
     }
 
     sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -838,11 +852,13 @@ Networking::Networking(CSteamID id, uint32 appid, uint16 port, std::set<IP_PORT>
             }
         }
 
-        if (!is_socket_valid(udp_socket)) {
+        if (!is_socket_valid(tcp_socket)) {
             PRINT_DEBUG("TCP: could not bind or listen\n");
+            kill_socket(sock);
         }
     } else {
         PRINT_DEBUG("TCP: could not initialize %i\n", get_last_error());
+        if (is_socket_valid(sock)) kill_socket(sock);
     }
 
     if (is_socket_valid(udp_socket) && is_socket_valid(tcp_socket)) {
@@ -866,8 +882,8 @@ Networking::~Networking()
         kill_tcp_socket(c);
     }
 
-    kill_socket(udp_socket);
-    kill_socket(tcp_socket);
+    if (is_socket_valid(udp_socket)) kill_socket(udp_socket);
+    if (is_socket_valid(tcp_socket)) kill_socket(tcp_socket);
 }
 
 Common_Message Networking::create_announce(bool request)
@@ -977,14 +993,11 @@ void Networking::Run()
 #endif
     sock_t sock;
     PRINT_DEBUG("ACCEPTING\n");
-    while (is_socket_valid(sock = accept(tcp_socket, (struct sockaddr *)&addr, &addrlen))) {
+    while (true) {
+        addrlen = sizeof(addr);
+        sock = accept(tcp_socket, (struct sockaddr *)&addr, &addrlen);
+        if (!is_socket_valid(sock)) break;
         PRINT_DEBUG("ACCEPT SOCKET %u\n", sock);
-        struct sockaddr_storage addr;
-    #if defined(STEAM_WIN32)
-        int addrlen = sizeof(addr);
-    #else
-        socklen_t addrlen = sizeof(addr);
-    #endif
         struct sockaddr_in *addr_in = (struct sockaddr_in *)&addr;
         ip_port.ip = addr_in->sin_addr.s_addr;
         ip_port.port = addr_in->sin_port;
@@ -997,6 +1010,8 @@ void Networking::Run()
             socket.last_heartbeat_received = std::chrono::high_resolution_clock::now();
             accepted.push_back(socket);
             PRINT_DEBUG("TCP ACCEPTED %u\n", sock);
+        } else {
+            kill_socket(sock);
         }
     }
 
@@ -1052,6 +1067,8 @@ void Networking::Run()
                 Common_Message msg;
                 msg.set_source_id(ids[0].ConvertToUint64());
                 send_buffer_tcp(conn.tcp_socket_outgoing, &msg);
+            } else if (is_socket_valid(sock)) {
+                kill_socket(sock);
             }
         }
 
@@ -1155,6 +1172,7 @@ void Networking::setAppID(uint32 appid)
 
 bool Networking::sendToIPPort(Common_Message *msg, uint32 ip, uint16 port, bool reliable)
 {
+    if (!enabled || ids.empty() || !msg) return false;
     bool is_local_ip = ((ip >> 24) == 0x7F);
     uint32_t local_ip = getIP(ids.front());
     PRINT_DEBUG("sendToIPPort %X %u %X\n", ip, is_local_ip, local_ip);

@@ -46,14 +46,20 @@ top:
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
 
-        int friend_count = SteamFriends()->GetFriendCount(k_EFriendFlagAll);
+        ISteamFriends *friends = SteamFriends();
+        if (!friends) {
+            std::cerr << "SteamFriends interface unavailable." << std::endl;
+            return 1;
+        }
+        int friend_count = friends->GetFriendCount(k_EFriendFlagAll);
         std::cout << "People on the network: " << friend_count << std::endl;
         for (int i = 0; i < friend_count; ++i) {
-            CSteamID id = SteamFriends()->GetFriendByIndex(i, k_EFriendFlagAll);
-            const char *name = SteamFriends()->GetFriendPersonaName(id);
+            CSteamID id = friends->GetFriendByIndex(i, k_EFriendFlagAll);
+            const char *name = friends->GetFriendPersonaName(id);
+            if (!name) name = "";
 
             FriendGameInfo_t friend_info = {};
-            SteamFriends()->GetFriendGamePlayed(id, &friend_info);
+            friends->GetFriendGamePlayed(id, &friend_info);
             std::cout << name << " is playing: " << friend_info.m_gameID.AppID() << std::endl;
         }
 
@@ -61,11 +67,12 @@ top:
 
         std::vector<std::string> arguments;
         for (int i = 0; i < friend_count; ++i) {
-            CSteamID id = SteamFriends()->GetFriendByIndex(i, k_EFriendFlagAll);
-            const char *name = SteamFriends()->GetFriendPersonaName(id);
-            const char *connect = SteamFriends()->GetFriendRichPresence( id, "connect");
+            CSteamID id = friends->GetFriendByIndex(i, k_EFriendFlagAll);
+            const char *name = friends->GetFriendPersonaName(id);
+            if (!name) name = "";
+            const char *connect = friends->GetFriendRichPresence( id, "connect");
             FriendGameInfo_t friend_info = {};
-            SteamFriends()->GetFriendGamePlayed(id, &friend_info);
+            friends->GetFriendGamePlayed(id, &friend_info);
 
             if (connect && strlen(connect) > 0) {
                 std::cout << arguments.size() << "\t" << friend_info.m_gameID.AppID() << "\t" << name << "\t" << connect << std::endl;
@@ -83,6 +90,7 @@ top:
         std::cout << std::endl << "Enter the number corresponding to your choice then press Enter." << std::endl;
         unsigned int choice = 0;
         if (!(std::cin >> choice)) {
+            if (std::cin.eof()) return 0;
             std::cin.clear();
             std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
             goto top;
@@ -102,7 +110,7 @@ top:
         ofn.lpstrFile = szFileName;
         ofn.nMaxFile = MAX_PATH;
         ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
-        ofn.lpstrDefExt = "txt";
+        ofn.lpstrDefExt = "exe";
         if(GetOpenFileNameA(&ofn))
         {
             std::string filename = szFileName;

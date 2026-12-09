@@ -55,6 +55,7 @@ public:
 private:
     std::string save_directory;
     std::string appid;
+    std::map<std::string, std::vector<std::string>> cached_files_by_folder;
 public:
     static std::string get_program_path();
     static std::string get_game_settings_path();

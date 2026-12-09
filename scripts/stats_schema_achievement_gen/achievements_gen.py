@@ -78,7 +78,7 @@ def generate_stats_achievements(schema, config_directory):
     if not os.path.exists(config_directory):
         os.makedirs(config_directory)
 
-    with open(os.path.join(config_directory, "achievements.json"), 'w') as f:
+    with open(os.path.join(config_directory, "achievements.json"), 'w', encoding='utf-8') as f:
         f.write(output_ach)
 
     with open(os.path.join(config_directory, "stats.txt"), 'w', encoding='utf-8') as f:

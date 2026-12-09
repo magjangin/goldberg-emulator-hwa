@@ -819,7 +819,14 @@ EResult SendMessageToConnection( HSteamNetConnection hConn, const void *pData, u
 void SendMessages( int nMessages, SteamNetworkingMessage_t *const *pMessages, int64 *pOutMessageNumberOrResult )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::SendMessages\n");
+    if (!pMessages || nMessages <= 0) return;
     for (int i = 0; i < nMessages; ++i) {
+        if (!pMessages[i]) {
+            if (pOutMessageNumberOrResult) {
+                pOutMessageNumberOrResult[i] = -k_EResultInvalidParam;
+            }
+            continue;
+        }
         int64 out_number = 0;
         int result = SendMessageToConnection(pMessages[i]->m_conn, pMessages[i]->m_pData, pMessages[i]->m_cbSize, pMessages[i]->m_nFlags, &out_number);
         if (pOutMessageNumberOrResult) {
@@ -830,7 +837,6 @@ void SendMessages( int nMessages, SteamNetworkingMessage_t *const *pMessages, in
             }
         }
 
-        pMessages[i]->m_pfnFreeData(pMessages[i]);
         pMessages[i]->Release();
     }
 }
@@ -1157,7 +1163,7 @@ bool CreateSocketPair( HSteamNetConnection *pOutConnection1, HSteamNetConnection
 bool CreateSocketPair( HSteamNetConnection *pOutConnection1, HSteamNetConnection *pOutConnection2, bool bUseNetworkLoopback, const SteamNetworkingIdentity *pIdentity1, const SteamNetworkingIdentity *pIdentity2 )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::CreateSocketPair %u %p %p\n", bUseNetworkLoopback, pIdentity1, pIdentity2);
-    if (!pOutConnection1 || !pOutConnection1) return false;
+    if (!pOutConnection1 || !pOutConnection2) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     SteamNetworkingIdentity remote_identity;
@@ -1374,9 +1380,9 @@ bool SetConnectionPollGroup( HSteamNetConnection hConn, HSteamNetPollGroup hPoll
 
     HSteamNetPollGroup old_poll_group = connect_socket->second.poll_group;
     if (old_poll_group != k_HSteamNetPollGroup_Invalid) {
-        auto group = s->poll_groups.find(hPollGroup);
-        if (group != s->poll_groups.end()) {
-            group->second.remove(hConn);
+        auto old_group = s->poll_groups.find(old_poll_group);
+        if (old_group != s->poll_groups.end()) {
+            old_group->second.remove(hConn);
         }
     }
 
@@ -1407,6 +1413,7 @@ bool SetConnectionPollGroup( HSteamNetConnection hConn, HSteamNetPollGroup hPoll
 int ReceiveMessagesOnPollGroup( HSteamNetPollGroup hPollGroup, SteamNetworkingMessage_t **ppOutMessages, int nMaxMessages )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::ReceiveMessagesOnPollGroup %u %i\n", hPollGroup, nMaxMessages);
+    if (!ppOutMessages || nMaxMessages <= 0) return 0;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     auto group = s->poll_groups.find(hPollGroup);
     if (group == s->poll_groups.end()) {

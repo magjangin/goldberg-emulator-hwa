@@ -108,7 +108,7 @@ bool set_env_variable(std::string name, std::string value)
 std::recursive_mutex global_mutex;
 
 SteamAPICall_t generate_steam_api_call_id() {
-    static SteamAPICall_t a;
+    SteamAPICall_t a = 0;
     randombytes((char *)&a, sizeof(a));
     ++a;
     if (a == 0) ++a;
@@ -123,10 +123,10 @@ int generate_random_int() {
 
 static uint32 generate_steam_ticket_id() {
     /* not random starts with 2? */
-    static uint32 a = 1;
-    ++a;
-    if (a == 0) ++a;
-    return a;
+    static std::atomic<uint32> a(1);
+    uint32 next = ++a;
+    if (next == 0) next = ++a;
+    return next;
 }
 
 static unsigned generate_account_id()
@@ -251,15 +251,20 @@ std::string get_current_path()
 {
     std::string path;
 #if defined(STEAM_WIN32)
-    char *buffer = _getcwd( NULL, 0 );
+    wchar_t *buffer = _wgetcwd( NULL, 0 );
+    if (buffer) {
+        path = utf8_encode(buffer);
+        path.append(PATH_SEPARATOR);
+        free(buffer);
+    }
 #else
     char *buffer = get_current_dir_name();
-#endif
     if (buffer) {
         path = buffer;
         path.append(PATH_SEPARATOR);
         free(buffer);
     }
+#endif
 
     return path;
 }
@@ -308,13 +313,14 @@ bool file_exists_(std::string full_path)
 unsigned int file_size_(std::string full_path)
 {
 #if defined(STEAM_WIN32)
-    struct _stat buffer = {};
-    if (_wstat(utf8_decode(full_path).c_str(), &buffer) != 0) return 0;
+    struct _stat64 buffer = {};
+    if (_wstat64(utf8_decode(full_path).c_str(), &buffer) != 0) return 0;
 #else
     struct stat buffer = {};
     if (stat (full_path.c_str(), &buffer) != 0) return 0;
 #endif
-    return buffer.st_size;
+    if (buffer.st_size < 0) return 0;
+    return static_cast<unsigned int>(buffer.st_size);
 }
 
 static void steam_auth_ticket_callback(void *object, Common_Message *msg)
@@ -454,7 +460,7 @@ bool Auth_Ticket_Manager::SendUserConnectAndAuthenticate( uint32 unIPClient, con
 
 EBeginAuthSessionResult Auth_Ticket_Manager::beginAuth(const void *pAuthTicket, int cbAuthTicket, CSteamID steamID )
 {
-    if (cbAuthTicket < STEAM_TICKET_MIN_SIZE) return k_EBeginAuthSessionResultInvalidTicket;
+    if (!pAuthTicket || cbAuthTicket < STEAM_TICKET_MIN_SIZE) return k_EBeginAuthSessionResultInvalidTicket;
 
     Auth_Ticket_Data data;
     uint64 id;
@@ -545,10 +551,13 @@ struct ips_test {
 };
 
 static std::vector<struct ips_test> whitelist_ips;
+static std::mutex whitelist_ips_mutex;
 
 void set_whitelist_ips(uint32_t *from, uint32_t *to, unsigned num_ips)
 {
+    std::lock_guard<std::mutex> lock(whitelist_ips_mutex);
     whitelist_ips.clear();
+    if (!from || !to) return;
     for (unsigned i = 0; i < num_ips; ++i) {
         struct ips_test ip_a;
         PRINT_DEBUG("from: %hhu.%hhu.%hhu.%hhu\n", ((unsigned char *)&from[i])[0], ((unsigned char *)&from[i])[1], ((unsigned char *)&from[i])[2], ((unsigned char *)&from[i])[3]);
@@ -568,6 +577,7 @@ static bool is_whitelist_ip(unsigned char *ip)
     memcpy(&ip_temp, ip, sizeof(ip_temp));
     ip_temp = ntohl(ip_temp);
 
+    std::lock_guard<std::mutex> lock(whitelist_ips_mutex);
     for (auto &i : whitelist_ips) {
         if (i.ip_from <= ip_temp && ip_temp <= i.ip_to) {
             PRINT_DEBUG("WHITELISTED IP %hhu.%hhu.%hhu.%hhu\n", ip[0], ip[1], ip[2], ip[3]);
@@ -597,14 +607,16 @@ static bool is_lan_ipv4(unsigned char *ip)
 
 static bool is_lan_ip(const sockaddr *addr, int namelen)
 {
-    if (!namelen) return false;
+    if (!addr || namelen < static_cast<int>(sizeof(addr->sa_family))) return false;
 
     if (addr->sa_family == AF_INET) {
+        if (namelen < static_cast<int>(sizeof(struct sockaddr_in))) return false;
         struct sockaddr_in *addr_in = (struct sockaddr_in *)addr;
         unsigned char ip[4];
         memcpy(ip, &addr_in->sin_addr, sizeof(ip));
         if (is_lan_ipv4(ip)) return true;
     } else if (addr->sa_family == AF_INET6) {
+        if (namelen < static_cast<int>(sizeof(struct sockaddr_in6))) return false;
         struct sockaddr_in6 *addr_in6 = (struct sockaddr_in6 *)addr;
         unsigned char ip[16];
         unsigned char zeroes[16] = {};
@@ -666,8 +678,7 @@ static int WINAPI Mine_WSAConnect( SOCKET s, const sockaddr *addr, int namelen, 
 }
 
 inline bool file_exists (const std::string& name) {
-  struct stat buffer;   
-  return (stat (name.c_str(), &buffer) == 0); 
+    return file_exists_(name);
 }
 
 #ifdef DETOURS_64BIT
@@ -733,9 +744,9 @@ static void load_dlls()
         std::string full_path = path + p;
         size_t length = full_path.length();
         if (length < 4) continue;
-        if (std::toupper(full_path[length - 1]) != 'L') continue;
-        if (std::toupper(full_path[length - 2]) != 'L') continue;
-        if (std::toupper(full_path[length - 3]) != 'D') continue;
+        if (std::toupper(static_cast<unsigned char>(full_path[length - 1])) != 'L') continue;
+        if (std::toupper(static_cast<unsigned char>(full_path[length - 2])) != 'L') continue;
+        if (std::toupper(static_cast<unsigned char>(full_path[length - 3])) != 'D') continue;
         if (full_path[length - 4] != '.') continue;
 
         PRINT_DEBUG("Trying to load %s\n", full_path.c_str());
@@ -799,7 +810,9 @@ HINTERNET WINAPI Mine_WinHttpConnect(
     ip4.sin_family = AF_INET;
     ip6.sin6_family = AF_INET6;
 
-    if ((InetPtonW(AF_INET, pswzServerName, &(ip4.sin_addr)) && is_lan_ip((sockaddr *)&ip4, sizeof(ip4))) || (InetPtonW(AF_INET6, pswzServerName, &(ip6.sin6_addr)) && is_lan_ip((sockaddr *)&ip6, sizeof(ip6)))) {
+    if (pswzServerName &&
+        ((InetPtonW(AF_INET, pswzServerName, &(ip4.sin_addr)) && is_lan_ip((sockaddr *)&ip4, sizeof(ip4))) ||
+         (InetPtonW(AF_INET6, pswzServerName, &(ip6.sin6_addr)) && is_lan_ip((sockaddr *)&ip6, sizeof(ip6))))) {
         return Real_WinHttpConnect(hSession, pswzServerName, nServerPort, dwReserved);
     } else {
         return Real_WinHttpConnect(hSession, L"127.1.33.7", nServerPort, dwReserved);
@@ -850,7 +863,9 @@ BOOL WINAPI DllMain( HINSTANCE, DWORD dwReason, LPVOID ) {
                 HMODULE winhttp = GetModuleHandle("winhttp.dll");
                 if (winhttp) {
                     Real_WinHttpConnect = (decltype(Real_WinHttpConnect))GetProcAddress(winhttp, "WinHttpConnect");
-                    DetourAttach( &(PVOID &)Real_WinHttpConnect, Mine_WinHttpConnect );
+                    if (Real_WinHttpConnect) {
+                        DetourAttach( &(PVOID &)Real_WinHttpConnect, Mine_WinHttpConnect );
+                    }
                     // Real_WinHttpOpenRequest = (decltype(Real_WinHttpOpenRequest))GetProcAddress(winhttp, "WinHttpOpenRequest");
                     // DetourAttach( &(PVOID &)Real_WinHttpOpenRequest, Mine_WinHttpOpenRequest );
                 }

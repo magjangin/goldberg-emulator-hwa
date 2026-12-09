@@ -34,12 +34,27 @@ ScreenshotHandle Steam_Screenshots::create_screenshot_handle()
 ScreenshotHandle Steam_Screenshots::WriteScreenshot( void *pubRGB, uint32 cubRGB, int nWidth, int nHeight )
 {
     PRINT_DEBUG("WriteScreenshot\n");
-    
-    char buff[128];
+    if (!pubRGB || nWidth <= 0 || nHeight <= 0)
+        return INVALID_SCREENSHOT_HANDLE;
+    if (static_cast<uint64_t>(cubRGB) < static_cast<uint64_t>(nWidth) * static_cast<uint64_t>(nHeight) * 3ull)
+        return INVALID_SCREENSHOT_HANDLE;
+
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    char buff[128] = {};
     auto now = std::chrono::system_clock::now();
-    time_t now_time;
-    now_time = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
-    strftime(buff, 128, "%a_%b_%d_%H_%M_%S_%Y", localtime(&now_time));
+    time_t now_time = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+    struct tm tm_buf = {};
+#if defined(__WINDOWS__)
+    if (localtime_s(&tm_buf, &now_time) != 0)
+        snprintf(buff, sizeof(buff), "screenshot_%lld", static_cast<long long>(now_time));
+    else
+        strftime(buff, sizeof(buff), "%a_%b_%d_%H_%M_%S_%Y", &tm_buf);
+#else
+    if (!localtime_r(&now_time, &tm_buf))
+        snprintf(buff, sizeof(buff), "screenshot_%lld", static_cast<long long>(now_time));
+    else
+        strftime(buff, sizeof(buff), "%a_%b_%d_%H_%M_%S_%Y", &tm_buf);
+#endif
     std::string screenshot_name = buff;
     screenshot_name += ".png";
 
@@ -62,18 +77,29 @@ ScreenshotHandle Steam_Screenshots::AddScreenshotToLibrary( const char *pchFilen
 {
     PRINT_DEBUG("AddScreenshotToLibrary\n");
     
-    if (pchFilename == nullptr)
+    if (pchFilename == nullptr || nWidth <= 0 || nHeight <= 0)
         return INVALID_SCREENSHOT_HANDLE;
 
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     std::vector<image_pixel_t> pixels(std::move(local_storage->load_image(pchFilename)));
     if (pixels.size() != size_t(nWidth) * size_t(nHeight))
         return INVALID_SCREENSHOT_HANDLE;
 
-    char buff[128];
+    char buff[128] = {};
     auto now = std::chrono::system_clock::now();
-    time_t now_time;
-    now_time = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
-    strftime(buff, 128, "%a_%b_%d_%H_%M_%S_%Y", localtime(&now_time));
+    time_t now_time = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+    struct tm tm_buf = {};
+#if defined(__WINDOWS__)
+    if (localtime_s(&tm_buf, &now_time) != 0)
+        snprintf(buff, sizeof(buff), "screenshot_%lld", static_cast<long long>(now_time));
+    else
+        strftime(buff, sizeof(buff), "%a_%b_%d_%H_%M_%S_%Y", &tm_buf);
+#else
+    if (!localtime_r(&now_time, &tm_buf))
+        snprintf(buff, sizeof(buff), "screenshot_%lld", static_cast<long long>(now_time));
+    else
+        strftime(buff, sizeof(buff), "%a_%b_%d_%H_%M_%S_%Y", &tm_buf);
+#endif
     std::string screenshot_name = buff;
     screenshot_name += ".png";
 
@@ -119,6 +145,8 @@ void Steam_Screenshots::HookScreenshots( bool bHook )
 bool Steam_Screenshots::SetLocation( ScreenshotHandle hScreenshot, const char *pchLocation )
 {
     PRINT_DEBUG("SetLocation\n");
+    if (!pchLocation) return false;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     
     auto it = _screenshots.find(hScreenshot);
     if (it == _screenshots.end())
@@ -135,6 +163,7 @@ bool Steam_Screenshots::SetLocation( ScreenshotHandle hScreenshot, const char *p
 bool Steam_Screenshots::TagUser( ScreenshotHandle hScreenshot, CSteamID steamID )
 {
     PRINT_DEBUG("TagUser\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     
     auto it = _screenshots.find(hScreenshot);
     if (it == _screenshots.end())
@@ -151,6 +180,7 @@ bool Steam_Screenshots::TagUser( ScreenshotHandle hScreenshot, CSteamID steamID 
 bool Steam_Screenshots::TagPublishedFile( ScreenshotHandle hScreenshot, PublishedFileId_t unPublishedFileID )
 {
     PRINT_DEBUG("TagPublishedFile\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     
     auto it = _screenshots.find(hScreenshot);
     if (it == _screenshots.end())

@@ -1163,7 +1163,10 @@ void Callback(Common_Message *msg)
             if (overlay->Ready())
             {
                 // Then we will handle it !
-                overlay->SetRichInvite(*find_friend(static_cast<uint64>(msg->source_id())), msg->friend_messages().connect_str().c_str());
+                Friend *f = find_friend(static_cast<uint64>(msg->source_id()));
+                if (f) {
+                    overlay->SetRichInvite(*f, msg->friend_messages().connect_str().c_str());
+                }
             }
             else
             {

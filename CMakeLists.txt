@@ -1,27 +1,20 @@
 # Based on: https://github.com/ttroy50/cmake-examples/blob/master/03-code-generation/protobuf/CMakeLists.txt
-cmake_minimum_required(VERSION 3.6)
+cmake_minimum_required(VERSION 3.15)
 
 # Set the project name
 project(goldberg_emulator)
 
 if(MSVC)
-  # Set static environment (results in static compile flags) if Visual Studio is used (dynamic by default)
-	# Officially recommended solution: https://gitlab.kitware.com/cmake/community/wikis/FAQ#how-can-i-build-my-msvc-application-with-a-static-runtime
-	# Should be replaced by a better solution in the future: https://gitlab.kitware.com/cmake/cmake/merge_requests/3211
-	foreach(flag_var
-		CMAKE_CXX_FLAGS CMAKE_CXX_FLAGS_DEBUG CMAKE_CXX_FLAGS_RELEASE
-		CMAKE_CXX_FLAGS_MINSIZEREL CMAKE_CXX_FLAGS_RELWITHDEBINFO)
-		if(${flag_var} MATCHES "/MD")
-		  string(REGEX REPLACE "/MD" "/MT" ${flag_var} "${${flag_var}}")
-		endif(${flag_var} MATCHES "/MD")
-	endforeach(flag_var)
+  # Use static MSVC runtime (/MT, /MTd) via CMP0091 (CMake 3.15+) for static vcpkg protobuf compatibility
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-	# Disable MSVC++ warning C4996: 'may be unsafe/disable deprecation'
-	add_definitions(-D_CRT_SECURE_NO_WARNINGS)
+  # Disable MSVC++ warning C4996: 'may be unsafe/disable deprecation'
+  add_definitions(-D_CRT_SECURE_NO_WARNINGS)
 endif()
 
 # Add option to enable experimental build
 option(EMU_EXPERIMENTAL_BUILD "Enable experimental build" OFF)
+option(EMU_OVERLAY "Enable experimental overlay" OFF)
 
 # Set CXX standard
 set(CMAKE_CXX_STANDARD 17)
@@ -67,12 +60,12 @@ else()
 endif()
 
 # Gather the files that are shared between multiple targets
-file(GLOB DLL_SRC_SHARED
+file(GLOB DLL_SRC_SHARED CONFIGURE_DEPENDS
 	dll/*.h
 	dll/*.cpp
 )
 
-file(GLOB DETOURS_SRC_SHARED
+file(GLOB DETOURS_SRC_SHARED CONFIGURE_DEPENDS
 	detours/*.cpp
 )
 
@@ -257,7 +250,7 @@ target_link_libraries(${BIN_LOBBY_CONNECT}
 	$<$<BOOL:${WIN32}>:iphlpapi>
 	$<$<BOOL:${WIN32}>:comdlg32>
   ${CMAKE_DL_LIBS}
-	-debug:none
+	$<$<BOOL:${MSVC}>:-debug:none>
 )
 
 # Add target compile definitions
@@ -290,7 +283,7 @@ add_executable(${BIN_GENERATE_INTERFACES_FILE}
 # Link the required libraries
 target_link_libraries(${BIN_GENERATE_INTERFACES_FILE}
 	PRIVATE
-	-debug:none
+	$<$<BOOL:${MSVC}>:-debug:none>
 )
 
 # Setup install rules for the target

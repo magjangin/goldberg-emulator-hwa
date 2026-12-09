@@ -682,6 +682,7 @@ bool GetItemDefinitionProperty( SteamItemDef_t iDefinition, const char *pchPrope
     STEAM_OUT_STRING_COUNT(punValueBufferSizeOut) char *pchValueBuffer, uint32 *punValueBufferSizeOut )
 {
     PRINT_DEBUG("GetItemDefinitionProperty %i %s\n", iDefinition, pchPropertyName);
+    if (!punValueBufferSizeOut) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     auto item = defined_items.find(std::to_string(iDefinition));
@@ -689,7 +690,6 @@ bool GetItemDefinitionProperty( SteamItemDef_t iDefinition, const char *pchPrope
     {
         if (pchPropertyName != nullptr)
         {
-            // Should I check for punValueBufferSizeOut == nullptr ?
             // Try to get the property
             auto attr = item.value().find(pchPropertyName);
             if (attr != item.value().end())
@@ -708,20 +708,20 @@ bool GetItemDefinitionProperty( SteamItemDef_t iDefinition, const char *pchPrope
                 }
                 if (pchValueBuffer != nullptr)
                 {
+                    if (*punValueBufferSizeOut == 0)
+                    {
+                        return false;
+                    }
                     // copy what we can
                     strncpy(pchValueBuffer, val.c_str(), *punValueBufferSizeOut);
                     *punValueBufferSizeOut = std::min(static_cast<uint32>(val.length() + 1), *punValueBufferSizeOut);
+                    // Make sure we have a null terminator
+                    pchValueBuffer[*punValueBufferSizeOut - 1] = '\0';
                 }
                 else
                 {
                     // Set punValueBufferSizeOut to the property size
-                    *punValueBufferSizeOut = val.length() + 1;
-                }
-
-                if (pchValueBuffer != nullptr)
-                {
-                    // Make sure we have a null terminator
-                    pchValueBuffer[*punValueBufferSizeOut-1] = '\0';
+                    *punValueBufferSizeOut = static_cast<uint32>(val.length() + 1);
                 }
             }
             // Property not found
@@ -737,17 +737,20 @@ bool GetItemDefinitionProperty( SteamItemDef_t iDefinition, const char *pchPrope
             // If pchValueBuffer is NULL, *punValueBufferSize will contain the suggested buffer size
             if (pchValueBuffer == nullptr)
             {
-                // Should I check for punValueBufferSizeOut == nullptr ?
                 *punValueBufferSizeOut = 0;
                 for (auto i = item.value().begin(); i != item.value().end(); ++i)
-                    *punValueBufferSizeOut += i.key().length() + 1; // Size of key + comma, and the last is not a comma but null char
+                    *punValueBufferSizeOut += static_cast<uint32>(i.key().length() + 1); // Size of key + comma, and the last is not a comma but null char
             }
             else
             {
+                if (*punValueBufferSizeOut == 0)
+                {
+                    return false;
+                }
                 // strncat always add the null terminator, so remove 1 to the string length
-                uint32_t len = *punValueBufferSizeOut-1;
+                uint32_t len = *punValueBufferSizeOut - 1;
                 *punValueBufferSizeOut = 0;
-                memset(pchValueBuffer, 0, len);
+                memset(pchValueBuffer, 0, len + 1);
                 for( auto i = item.value().begin(); i != item.value().end() && len > 0; ++i )
                 {
                     strncat(pchValueBuffer, i.key().c_str(), len);
