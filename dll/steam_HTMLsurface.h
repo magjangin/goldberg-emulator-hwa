@@ -90,7 +90,9 @@ void LoadURL( HHTMLBrowser unBrowserHandle, const char *pchURL, const char *pchP
     PRINT_DEBUG("Steam_HTMLsurface::LoadURL %s %s\n", pchURL, pchPostData);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     static char url[256];
-    strncpy(url, pchURL, sizeof(url));
+    if (!pchURL) pchURL = "";
+    strncpy(url, pchURL, sizeof(url) - 1);
+    url[sizeof(url) - 1] = '\0';
     static char target[] = "_self";
     static char title[] = "title";
 

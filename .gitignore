@@ -19,3 +19,6 @@ out/*
 # Build artifacts and python cache
 *.zip
 __pycache__/
+login_temp/
+*_output/
+backup/

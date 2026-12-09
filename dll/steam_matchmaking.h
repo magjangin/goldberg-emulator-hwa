@@ -190,6 +190,7 @@ bool send_owner_packet(CSteamID lobby_id, Lobby_Messages *message)
     Lobby *lobby = get_lobby(lobby_id);
 
     if (!lobby) {
+        delete message;
         return false;
     }
 
@@ -206,6 +207,7 @@ bool send_clients_packet(CSteamID lobby_id, Lobby_Messages *message)
     Lobby *lobby = get_lobby(lobby_id);
 
     if (!lobby) {
+        delete message;
         return false;
     }
 
@@ -221,6 +223,7 @@ bool send_lobby_members_packet(CSteamID lobby_id, Lobby_Messages *message)
     Lobby *lobby = get_lobby(lobby_id);
 
     if (!lobby) {
+        delete message;
         return false;
     }
 
@@ -857,11 +860,15 @@ bool GetLobbyDataByIndex( CSteamID steamIDLobby, int iLobbyData, char *pchKey, i
     if (lobby && lobby->values().size() > iLobbyData && iLobbyData >= 0) {
         auto lobby_data = lobby->values().begin();
         for (int i = 0; i < iLobbyData; ++i) ++lobby_data;
-        if (cchKeyBufferSize) strncpy(pchKey, lobby_data->first.c_str(), cchKeyBufferSize - 1);
-        pchKey[cchKeyBufferSize - 1] = 0;
+        if (pchKey && cchKeyBufferSize > 0) {
+            strncpy(pchKey, lobby_data->first.c_str(), cchKeyBufferSize - 1);
+            pchKey[cchKeyBufferSize - 1] = '\0';
+        }
 
-        if (cchValueBufferSize) strncpy(pchValue, lobby_data->second.c_str(), cchValueBufferSize - 1);
-        pchValue[cchValueBufferSize - 1] = 0;
+        if (pchValue && cchValueBufferSize > 0) {
+            strncpy(pchValue, lobby_data->second.c_str(), cchValueBufferSize - 1);
+            pchValue[cchValueBufferSize - 1] = '\0';
+        }
 
         PRINT_DEBUG("GetLobbyDataByIndex ret %s %s\n", pchKey, pchValue);
         ret = true;
@@ -876,6 +883,7 @@ bool GetLobbyDataByIndex( CSteamID steamIDLobby, int iLobbyData, char *pchKey, i
 bool DeleteLobbyData( CSteamID steamIDLobby, const char *pchKey )
 {
     PRINT_DEBUG("DeleteLobbyData\n");
+    if (!pchKey) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Lobby *lobby = get_lobby(steamIDLobby);
     if (!lobby || lobby->owner() != settings->get_local_steam_id().ConvertToUint64() || lobby->deleted()) {

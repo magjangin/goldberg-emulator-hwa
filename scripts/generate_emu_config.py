@@ -334,11 +334,17 @@ for appid in appids:
     if inventory_data is not None:
         out_inventory = {}
         default_items = {}
-        inventory = json.loads(inventory_data.rstrip(b"\x00"))
+        try:
+            inventory = json.loads(inventory_data.rstrip(b"\x00"))
+        except Exception as e:
+            print("Failed to parse inventory JSON:", e)
+            inventory = []
         raw_inventory = json.dumps(inventory, indent=4)
-        with open(os.path.join(backup_dir, "inventory.json"), "w") as f:
+        with open(os.path.join(backup_dir, "inventory.json"), "w", encoding="utf-8") as f:
             f.write(raw_inventory)
         for i in inventory:
+            if not isinstance(i, dict) or "itemdefid" not in i:
+                continue
             index = str(i["itemdefid"])
             x = {}
             for t in i:
@@ -352,14 +358,14 @@ for appid in appids:
             default_items[index] = 1
 
         out_json_inventory = json.dumps(out_inventory, indent=2)
-        with open(os.path.join(out_dir, "items.json"), "w") as f:
+        with open(os.path.join(out_dir, "items.json"), "w", encoding="utf-8") as f:
             f.write(out_json_inventory)
         out_json_inventory = json.dumps(default_items, indent=2)
-        with open(os.path.join(out_dir, "default_items.json"), "w") as f:
+        with open(os.path.join(out_dir, "default_items.json"), "w", encoding="utf-8") as f:
             f.write(out_json_inventory)
 
     game_info_backup = json.dumps(game_info, indent=4)
-    with open(os.path.join(backup_dir, "product_info.json"), "w") as f:
+    with open(os.path.join(backup_dir, "product_info.json"), "w", encoding="utf-8") as f:
         f.write(game_info_backup)
-    with open(os.path.join(backup_dir, "dlc_product_info.json"), "w") as f:
+    with open(os.path.join(backup_dir, "dlc_product_info.json"), "w", encoding="utf-8") as f:
         f.write(dlc_infos_backup)

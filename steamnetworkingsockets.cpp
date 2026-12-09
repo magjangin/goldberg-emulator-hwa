@@ -75,8 +75,8 @@ class Networking_Utils_DLL : public steam_networkingutils_class
         this->networking_utils = networking_utils;
     }
 
-SteamNetworkingMicroseconds GetLocalTimestamp() { return networking_utils->GetLocalTimestamp(); }
-bool CheckPingDataUpToDate( float flMaxAgeSeconds ) { return networking_utils->CheckPingDataUpToDate(flMaxAgeSeconds); }
+SteamNetworkingMicroseconds GetLocalTimestamp() { return networking_utils ? networking_utils->GetLocalTimestamp() : 0; }
+bool CheckPingDataUpToDate( float flMaxAgeSeconds ) { return networking_utils ? networking_utils->CheckPingDataUpToDate(flMaxAgeSeconds) : false; }
 void a() { PRINT_DEBUG("Networking_Utils_DLL::a\n"); }
 void b() { PRINT_DEBUG("Networking_Utils_DLL::b\n"); }
 void c() { PRINT_DEBUG("Networking_Utils_DLL::c\n"); }
@@ -130,9 +130,13 @@ typedef void * ( S_CALLTYPE *FSteamInternal_CreateInterface )( const char *);
 extern "C" __declspec( dllexport ) bool SteamDatagramClient_Init_InternalV6( SteamDatagramErrMsg &errMsg, FSteamInternal_CreateInterface fnCreateInterface, HSteamUser hSteamUser, HSteamPipe hSteamPipe )
 {
     PRINT_DEBUG("SteamDatagramClient_Init_InternalV6 %u %u\n", hSteamUser, hSteamPipe);
+    if (!fnCreateInterface) return false;
     ISteamClient *client = (ISteamClient *)fnCreateInterface(STEAMCLIENT_INTERFACE_VERSION);
+    if (!client) return false;
     networking_sockets = client->GetISteamGenericInterface(hSteamUser, hSteamPipe, "SteamNetworkingSockets001");
+    delete static_cast<Networking_Utils_DLL<ISteamNetworkingUtilsDll> *>(networking_utils);
     networking_utils = new Networking_Utils_DLL<ISteamNetworkingUtilsDll>( (ISteamNetworkingUtils *)client->GetISteamGenericInterface(hSteamUser, hSteamPipe, "SteamNetworkingUtils001") );
+    delete static_cast<Networking_P2P_DLL<ISteamNetworkingP2P> *>(networking_p2p);
     networking_p2p = new Networking_P2P_DLL<ISteamNetworkingP2P>();
     return true;
 }
@@ -151,7 +155,12 @@ extern "C" __declspec( dllexport ) void SteamDatagramServer_Kill( )
 extern "C" __declspec( dllexport ) void SteamNetworkingSockets_SetDebugOutputFunction( ESteamNetworkingSocketsDebugOutputType eDetailLevel, FSteamNetworkingSocketsDebugOutput pfnFunc )
 {
     PRINT_DEBUG("SteamNetworkingSockets_SetDebugOutputFunction %i\n", eDetailLevel);
-    if (networking_utils) ((Networking_Utils_DLL<ISteamNetworkingUtilsDll> *)networking_utils)->networking_utils->SetDebugOutputFunction(eDetailLevel, pfnFunc);
+    if (networking_utils) {
+        auto *wrapper = (Networking_Utils_DLL<ISteamNetworkingUtilsDll> *)networking_utils;
+        if (wrapper->networking_utils) {
+            wrapper->networking_utils->SetDebugOutputFunction(eDetailLevel, pfnFunc);
+        }
+    }
 }
 
 typedef void ( S_CALLTYPE *FSteamAPI_RegisterCallback)( class CCallbackBase *pCallback, int iCallback );
@@ -171,8 +180,11 @@ extern "C" __declspec( dllexport ) void SteamDatagramClient_Kill()
 extern "C" __declspec( dllexport ) bool SteamDatagramServer_Init_Internal( SteamDatagramErrMsg &errMsg, FSteamInternal_CreateInterface fnCreateInterface, HSteamUser hSteamUser, HSteamPipe hSteamPipe )
 {
     PRINT_DEBUG("SteamDatagramServer_Init_Internal %u %u\n", hSteamUser, hSteamPipe);
+    if (!fnCreateInterface) return false;
     ISteamClient *client = (ISteamClient *)fnCreateInterface(STEAMCLIENT_INTERFACE_VERSION);
+    if (!client) return false;
     networking_sockets_gameserver = client->GetISteamGenericInterface(hSteamUser, hSteamPipe, "SteamNetworkingSockets001");
+    delete static_cast<Networking_Utils_DLL<ISteamNetworkingUtilsDll> *>(networking_utils);
     networking_utils = new Networking_Utils_DLL<ISteamNetworkingUtilsDll>( (ISteamNetworkingUtils *)client->GetISteamGenericInterface(hSteamUser, hSteamPipe, "SteamNetworkingUtils001"));
     return true;
 }

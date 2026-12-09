@@ -542,19 +542,29 @@ private:
 
             if (Direct3DCreate9Ex != nullptr)
             {
-                Direct3DCreate9Ex(D3D_SDK_VERSION, &pD3D);
-                pD3D->CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &params, NULL, reinterpret_cast<IDirect3DDevice9Ex**>(&pDevice));
+                if (SUCCEEDED(Direct3DCreate9Ex(D3D_SDK_VERSION, &pD3D)) && pD3D != nullptr)
+                {
+                    pD3D->CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &params, NULL, reinterpret_cast<IDirect3DDevice9Ex**>(&pDevice));
+                }
             }
 
             if (pDevice == nullptr)
             {
+                if (pD3D != nullptr)
+                {
+                    pD3D->Release();
+                    pD3D = nullptr;
+                }
                 Direct3DCreate9Ex = nullptr;
                 auto Direct3DCreate9 = libD3d9.GetSymbol<decltype(::Direct3DCreate9)>("Direct3DCreate9");
                 if (Direct3DCreate9 != nullptr)
                 {
                     // D3DDEVTYPE_HAL
                     pD3D = reinterpret_cast<IDirect3D9Ex*>(Direct3DCreate9(D3D_SDK_VERSION));
-                    pD3D->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &params, &pDevice);
+                    if (pD3D != nullptr)
+                    {
+                        pD3D->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &params, &pDevice);
+                    }
                 }
             }
 
@@ -1333,7 +1343,9 @@ public:
             std::unique_lock<std::timed_mutex> detection_lock(detector_mutex, std::defer_lock);
             constexpr std::chrono::milliseconds infinite_timeout{ -1 };
         
-            if (!detection_lock.try_lock_for(timeout))
+            if (timeout == infinite_timeout)
+                detection_lock.lock();
+            else if (!detection_lock.try_lock_for(timeout))
                 return nullptr;
 
             bool cancel = false;

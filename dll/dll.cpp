@@ -67,7 +67,7 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
         line.erase(std::remove(line.begin(), line.end(), '\n'), line.end());
         line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
         line.erase(std::remove(line.begin(), line.end(), '\t'), line.end());
-#define REPLACE_WITH_FILE(s, f) {if (line.find(s) != std::string::npos) {strncpy(f, line.c_str(), sizeof(f) - 1); continue;}}
+#define REPLACE_WITH_FILE(s, f) {if (line.rfind(s, 0) == 0) {strncpy(f, line.c_str(), sizeof(f) - 1); f[sizeof(f) - 1] = '\0'; continue;}}
         REPLACE_WITH_FILE("SteamClient", old_client);
         REPLACE_WITH_FILE("SteamGameServerStats", old_gameserver_stats);
         REPLACE_WITH_FILE("SteamFriends", old_friends);
@@ -76,14 +76,20 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
         REPLACE_WITH_FILE("STEAMREMOTESTORAGE_INTERFACE_VERSION", old_remote_storage_interface);
         REPLACE_WITH_FILE("STEAMSCREENSHOTS_INTERFACE_VERSION", old_screenshots);
         REPLACE_WITH_FILE("STEAMHTTP_INTERFACE_VERSION", old_http);
+        REPLACE_WITH_FILE("STEAMUNIFIEDMESSAGES_INTERFACE_VERSION", old_unified_messages);
         REPLACE_WITH_FILE("STEAMCONTROLLER_INTERFACE_VERSION", old_controller);
         REPLACE_WITH_FILE("SteamController", old_controller);
         REPLACE_WITH_FILE("STEAMUGC_INTERFACE_VERSION", old_ugc_interface);
+        REPLACE_WITH_FILE("STEAMAPPLIST_INTERFACE_VERSION", old_applist);
+        REPLACE_WITH_FILE("STEAMMUSIC_INTERFACE_VERSION", old_music);
+        REPLACE_WITH_FILE("STEAMMUSICREMOTE_INTERFACE_VERSION", old_music_remote);
         REPLACE_WITH_FILE("STEAMINVENTORY_INTERFACE", old_inventory);
+        REPLACE_WITH_FILE("STEAMVIDEO_INTERFACE", old_video);
         REPLACE_WITH_FILE("STEAMUSERSTATS_INTERFACE_VERSION", old_userstats);
         REPLACE_WITH_FILE("STEAMAPPS_INTERFACE_VERSION", old_apps);
         REPLACE_WITH_FILE("STEAMHTMLSURFACE_INTERFACE_VERSION", old_html_surface);
-        REPLACE_WITH_FILE("SteamNetworking", old_networking);
+        REPLACE_WITH_FILE("SteamMasterServerUpdater", old_masterserver_updater);
+        REPLACE_WITH_FILE("SteamNetworking0", old_networking);
         REPLACE_WITH_FILE("SteamUser", old_user);
         REPLACE_WITH_FILE("SteamUtils", old_utils);
         REPLACE_WITH_FILE("SteamGameServer", old_gameserver);
@@ -96,6 +102,7 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
 
 static void load_old_interface_versions()
 {
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     static bool loaded = false;
     if (loaded) return;
 
@@ -174,6 +181,7 @@ bool steamclient_has_ipv6_functions()
 
 static void *create_client_interface(const char *ver)
 {
+    if (!ver) return NULL;
     if (strstr(ver, "SteamClient") == ver) {
         void *steam_client;
 
@@ -230,11 +238,15 @@ struct ContextInitData { void (*pFn)(void* pCtx); uintp counter; CSteamAPIContex
 
 STEAMAPI_API void * S_CALLTYPE SteamInternal_ContextInit( void *pContextInitData )
 {
+    if (!pContextInitData) return NULL;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     //PRINT_DEBUG("SteamInternal_ContextInit\n");
     struct ContextInitData *contextInitData = (struct ContextInitData *)pContextInitData;
     if (contextInitData->counter != global_counter) {
         PRINT_DEBUG("SteamInternal_ContextInit initializing\n");
-        contextInitData->pFn(&contextInitData->ctx);
+        if (contextInitData->pFn) {
+            contextInitData->pFn(&contextInitData->ctx);
+        }
         contextInitData->counter = global_counter;
     }
 
@@ -248,6 +260,7 @@ static HSteamPipe user_steam_pipe;
 STEAMAPI_API steam_bool S_CALLTYPE SteamAPI_Init()
 {
     PRINT_DEBUG("SteamAPI_Init called\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (user_steam_pipe) return true;
 #ifdef EMU_EXPERIMENTAL_BUILD
     crack_SteamAPI_Init();
@@ -293,11 +306,13 @@ static ISteamUnifiedMessages *old_unified_instance;
 STEAMAPI_API void S_CALLTYPE SteamAPI_Shutdown()
 {
     PRINT_DEBUG("SteamAPI_Shutdown\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    if (!user_steam_pipe) return;
     get_steam_client()->clientShutdown();
     get_steam_client()->BReleaseSteamPipe(user_steam_pipe);
     get_steam_client()->BShutdownIfAllPipesClosed();
     user_steam_pipe = 0;
-    --global_counter;
+    if (global_counter > 0) --global_counter;
     old_user_instance = NULL;
     old_friends_interface = NULL;
     old_utils_interface = NULL;
@@ -701,11 +716,13 @@ static ISteamMasterServerUpdater *old_gamserver_masterupdater_instance;
 STEAMAPI_API void SteamGameServer_Shutdown()
 {
     PRINT_DEBUG("SteamGameServer_Shutdown\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    if (!server_steam_pipe) return;
     get_steam_client()->serverShutdown();
     get_steam_client()->BReleaseSteamPipe(server_steam_pipe);
     get_steam_client()->BShutdownIfAllPipesClosed();
     server_steam_pipe = 0;
-    --global_counter;
+    if (global_counter > 0) --global_counter;
     g_pSteamClientGameServer = NULL; //TODO: check if this actually gets nulled when SteamGameServer_Shutdown is called
     old_gameserver_instance = NULL;
     old_gamserver_utils_instance = NULL;
@@ -810,14 +827,20 @@ STEAMAPI_API void S_CALLTYPE SteamAPI_ManualDispatch_Init()
 STEAMAPI_API void S_CALLTYPE SteamAPI_ManualDispatch_RunFrame( HSteamPipe hSteamPipe )
 {
     PRINT_DEBUG("%s %i\n", __FUNCTION__, hSteamPipe);
+    Steam_Pipe pipe_type = Steam_Pipe::NO_USER;
     Steam_Client *steam_client = get_steam_client();
-    if (!steam_client->steam_pipes.count(hSteamPipe)) {
-        return;
+    {
+        std::lock_guard<std::recursive_mutex> lock(global_mutex);
+        auto it = steam_client->steam_pipes.find(hSteamPipe);
+        if (it == steam_client->steam_pipes.end()) {
+            return;
+        }
+        pipe_type = it->second;
     }
 
-    if (steam_client->steam_pipes[hSteamPipe] == Steam_Pipe::SERVER) {
+    if (pipe_type == Steam_Pipe::SERVER) {
         steam_client->RunCallbacks(false, true);
-    } else if (steam_client->steam_pipes[hSteamPipe] == Steam_Pipe::CLIENT) {
+    } else if (pipe_type == Steam_Pipe::CLIENT) {
         steam_client->RunCallbacks(true, false);
     }
 }
@@ -828,6 +851,7 @@ STEAMAPI_API void S_CALLTYPE SteamAPI_ManualDispatch_RunFrame( HSteamPipe hSteam
 STEAMAPI_API steam_bool S_CALLTYPE SteamAPI_ManualDispatch_GetNextCallback( HSteamPipe hSteamPipe, CallbackMsg_t *pCallbackMsg )
 {
     PRINT_DEBUG("%s\n", __FUNCTION__);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     std::queue<struct cb_data> *q = NULL;
     HSteamUser m_hSteamUser = 0;
     Steam_Client *steam_client = get_steam_client();
@@ -853,7 +877,7 @@ STEAMAPI_API steam_bool S_CALLTYPE SteamAPI_ManualDispatch_GetNextCallback( HSte
     if (pCallbackMsg) {
         pCallbackMsg->m_hSteamUser = m_hSteamUser;
         pCallbackMsg->m_iCallback = q->front().cb_id;
-        pCallbackMsg->m_pubParam = (uint8 *)&(q->front().result[0]);
+        pCallbackMsg->m_pubParam = q->front().result.empty() ? nullptr : reinterpret_cast<uint8 *>(q->front().result.data());
         pCallbackMsg->m_cubParam = q->front().result.size();
         PRINT_DEBUG("Steam_BGetCallback cb number %i\n", q->front().cb_id);
         return true;
@@ -866,6 +890,7 @@ STEAMAPI_API steam_bool S_CALLTYPE SteamAPI_ManualDispatch_GetNextCallback( HSte
 STEAMAPI_API void S_CALLTYPE SteamAPI_ManualDispatch_FreeLastCallback( HSteamPipe hSteamPipe )
 {
     PRINT_DEBUG("%s %i\n", __FUNCTION__, hSteamPipe);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     std::queue<struct cb_data> *q = NULL;
     Steam_Client *steam_client = get_steam_client();
     if (!steam_client->steam_pipes.count(hSteamPipe)) {
@@ -888,6 +913,7 @@ STEAMAPI_API void S_CALLTYPE SteamAPI_ManualDispatch_FreeLastCallback( HSteamPip
 STEAMAPI_API steam_bool S_CALLTYPE SteamAPI_ManualDispatch_GetAPICallResult( HSteamPipe hSteamPipe, SteamAPICall_t hSteamAPICall, void *pCallback, int cubCallback, int iCallbackExpected, bool *pbFailed )
 {
     PRINT_DEBUG("SteamAPI_ManualDispatch_GetAPICallResult %i %llu %i %i\n", hSteamPipe, hSteamAPICall, cubCallback, iCallbackExpected);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Client *steam_client = get_steam_client();
     if (!steam_client->steam_pipes.count(hSteamPipe)) {
         return false;
@@ -1041,7 +1067,11 @@ STEAMCLIENT_API steam_bool Steam_GetAPICallResult( HSteamPipe hSteamPipe, SteamA
 STEAMCLIENT_API void *CreateInterface( const char *pName, int *pReturnCode )
 {
     PRINT_DEBUG("CreateInterface %s %p\n", pName, pReturnCode);
-    return create_client_interface(pName);
+    void *ret = create_client_interface(pName);
+    if (pReturnCode) {
+        *pReturnCode = ret ? 0 : 1;
+    }
+    return ret;
 }
 
 STEAMCLIENT_API void Breakpad_SteamMiniDumpInit( uint32 a, const char *b, const char *c )

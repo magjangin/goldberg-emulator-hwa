@@ -40,6 +40,10 @@ int main (int argc, char *argv[])
     }
 
     std::ofstream out_file("steam_interfaces.txt");
+    if (!out_file.is_open()) {
+        std::cerr << "Error creating steam_interfaces.txt" << std::endl;
+        return 1;
+    }
     std::vector<std::string> interface_names = {"SteamClient",
                                                 "SteamGameServer",
                                                 "SteamGameServerStats",
@@ -51,6 +55,9 @@ int main (int argc, char *argv[])
                                                 "STEAMUSERSTATS_INTERFACE_VERSION",
                                                 "STEAMAPPS_INTERFACE_VERSION",
                                                 "SteamNetworking",
+                                                "SteamNetworkingSockets",
+                                                "SteamNetworkingUtils",
+                                                "SteamNetworkingMessages",
                                                 "STEAMREMOTESTORAGE_INTERFACE_VERSION",
                                                 "STEAMSCREENSHOTS_INTERFACE_VERSION",
                                                 "STEAMHTTP_INTERFACE_VERSION",
@@ -62,6 +69,10 @@ int main (int argc, char *argv[])
                                                 "STEAMHTMLSURFACE_INTERFACE_VERSION_",
                                                 "STEAMINVENTORY_INTERFACE_V",
                                                 "SteamController",
+                                                "SteamInput",
+                                                "SteamParties",
+                                                "STEAMREMOTEPLAY_INTERFACE_VERSION",
+                                                "STEAMPARENTALSETTINGS_INTERFACE_VERSION",
                                                 "SteamMasterServerUpdater",
                                                 "STEAMVIDEO_INTERFACE_V"};
 

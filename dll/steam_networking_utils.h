@@ -189,7 +189,9 @@ int EstimatePingTimeFromLocalHost( const SteamNetworkPingLocation_t &remoteLocat
 void ConvertPingLocationToString( const SteamNetworkPingLocation_t &location, char *pszBuf, int cchBufSize )
 {
     PRINT_DEBUG("Steam_Networking_Utils::ConvertPingLocationToString\n");
-    strncpy(pszBuf, "fra=10+2", cchBufSize);
+    if (!pszBuf || cchBufSize <= 0) return;
+    strncpy(pszBuf, "fra=10+2", cchBufSize - 1);
+    pszBuf[cchBufSize - 1] = '\0';
 }
 
 
@@ -546,7 +548,7 @@ bool SteamNetworkingIPAddr_ParseString( SteamNetworkingIPAddr *pAddr, const char
 
             size_t pos = str.find(']');
             std::string str_port("0");
-            if (pos != std::string::npos)
+            if (pos != std::string::npos && pos + 2 <= str.size() && str[pos + 1] == ':')
             {
                 str_port = std::move(std::string(str.begin() + pos + 2, str.end()));
             }
@@ -591,7 +593,7 @@ ESteamNetworkingFakeIPType SteamNetworkingIPAddr_GetFakeIPType( const SteamNetwo
 void SteamNetworkingIdentity_ToString( const SteamNetworkingIdentity &identity, char *buf, size_t cbBuf )
 {
     PRINT_DEBUG("Steam_Networking_Utils::SteamNetworkingIdentity_ToString\n");
-    if (buf == nullptr)
+    if (buf == nullptr || cbBuf == 0)
         return;
 
     std::string str;
@@ -617,19 +619,21 @@ void SteamNetworkingIdentity_ToString( const SteamNetworkingIdentity &identity, 
 
         case k_ESteamNetworkingIdentityType_GenericBytes:
         {
-            int generic_len;
+            int generic_len = 0;
             const uint8* pBuf = identity.GetGenericBytes(generic_len);
 
             str = "gen:";
-            str.resize(4 + (generic_len * 2));
+            if (pBuf && generic_len > 0) {
+                str.resize(4 + (static_cast<size_t>(generic_len) * 2));
 
-            char* pDest = &str[4];
-            while(generic_len--)
-            {
-                // I don't care for the last char, I've reserved the max string size
-                snprintf(pDest, 3, "%02x", *pBuf); 
-                ++pBuf;
-                pDest += 2;
+                char* pDest = &str[4];
+                while(generic_len--)
+                {
+                    // I don't care for the last char, I've reserved the max string size
+                    snprintf(pDest, 3, "%02x", *pBuf); 
+                    ++pBuf;
+                    pDest += 2;
+                }
             }
         }
         break;

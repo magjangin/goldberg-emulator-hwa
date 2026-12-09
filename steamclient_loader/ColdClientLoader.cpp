@@ -43,7 +43,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	}
 	for (int i = Length - 1; i > 0; i--) {
 		if (CurrentDirectory[i] == '\\') {
-			lstrcpyW(&CurrentDirectory[i + 1], L"ColdClientLoader.ini");
+			const WCHAR *ini_name = L"ColdClientLoader.ini";
+			if (i + 1 + lstrlenW(ini_name) >= _countof(CurrentDirectory)) {
+				MessageBoxA(NULL, "Loader path is too long.", "ColdClientLoader", MB_ICONERROR);
+				return 0;
+			}
+			lstrcpyW(&CurrentDirectory[i + 1], ini_name);
 			break;
 		}
 	}
@@ -107,7 +112,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	WCHAR CommandLine[8192];
 	_snwprintf(CommandLine, _countof(CommandLine), L"\"%ls\" %ls", ExeFile, ExeCommandLine);
 	CommandLine[_countof(CommandLine) - 1] = L'\0';
-	if (!ExeFile[0] || !CreateProcessW(ExeFile, CommandLine, NULL, NULL, TRUE, CREATE_SUSPENDED, NULL, ExeRunDir, &info, &processInfo))
+	if (!ExeFile[0] || !CreateProcessW(ExeFile, CommandLine, NULL, NULL, TRUE, CREATE_SUSPENDED, NULL, ExeRunDir[0] ? ExeRunDir : NULL, &info, &processInfo))
 	{
 		MessageBoxA(NULL, "Unable to load the requested EXE file.", "ColdClientLoader", MB_ICONERROR);
 		return 0;
@@ -118,6 +123,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	DWORD ProcessID = GetCurrentProcessId();
 
 	bool orig_steam = false;
+	bool has_orig_client = false;
+	bool has_orig_client64 = false;
 	DWORD keyType = REG_SZ;
 	WCHAR OrgSteamCDir[MAX_PATH] = { 0 };
 	WCHAR OrgSteamCDir64[MAX_PATH] = { 0 };
@@ -127,8 +134,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	{
 		orig_steam = true;
 		// Get original values to restore later.
-		RegQueryValueExW(Registrykey, L"SteamClientDll", 0, &keyType, (LPBYTE)& OrgSteamCDir, &Size1);
-		RegQueryValueExW(Registrykey, L"SteamClientDll64", 0, &keyType, (LPBYTE)& OrgSteamCDir64, &Size2);
+		has_orig_client = (RegQueryValueExW(Registrykey, L"SteamClientDll", 0, &keyType, (LPBYTE)& OrgSteamCDir, &Size1) == ERROR_SUCCESS);
+		has_orig_client64 = (RegQueryValueExW(Registrykey, L"SteamClientDll64", 0, &keyType, (LPBYTE)& OrgSteamCDir64, &Size2) == ERROR_SUCCESS);
 	} else {
 		if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, 0, REG_OPTION_NON_VOLATILE,
 			KEY_ALL_ACCESS, NULL, &Registrykey, NULL) != ERROR_SUCCESS)
@@ -174,8 +181,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, KEY_ALL_ACCESS, &Registrykey) == ERROR_SUCCESS)
 		{
 			// Restore the values.
-			RegSetValueExW(Registrykey, L"SteamClientDll", NULL, REG_SZ, (LPBYTE)OrgSteamCDir, Size1);
-			RegSetValueExW(Registrykey, L"SteamClientDll64", NULL, REG_SZ, (LPBYTE)OrgSteamCDir64, Size2);
+			if (has_orig_client) {
+				RegSetValueExW(Registrykey, L"SteamClientDll", NULL, REG_SZ, (LPBYTE)OrgSteamCDir, Size1);
+			}
+			if (has_orig_client64) {
+				RegSetValueExW(Registrykey, L"SteamClientDll64", NULL, REG_SZ, (LPBYTE)OrgSteamCDir64, Size2);
+			}
 
 			// Close the HKEY Handle.
 			RegCloseKey(Registrykey);

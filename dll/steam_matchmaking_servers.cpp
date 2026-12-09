@@ -55,6 +55,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestLANServerList( AppId_t iApp
     request.old_callbacks = NULL;
     request.cancelled = false;
     request.completed = false;
+    request.released = false;
     requests.push_back(request);
     ++server_list_request;
     requests[requests.size() - 1].id = (void *)server_list_request;
@@ -110,6 +111,7 @@ void Steam_Matchmaking_Servers::RequestOldServerList(AppId_t iApp, ISteamMatchma
     request.old_callbacks = pRequestServersResponse;
     request.cancelled = false;
     request.completed = false;
+    request.released = false;
     requests.push_back(request);
     requests[requests.size() - 1].id = (void *)type;
 }
@@ -162,6 +164,7 @@ void Steam_Matchmaking_Servers::RequestSpectatorServerList( AppId_t iApp, MatchM
 void Steam_Matchmaking_Servers::ReleaseRequest( HServerListRequest hServerListRequest )
 {
     PRINT_DEBUG("ReleaseRequest %p\n", hServerListRequest);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     auto g = std::begin(requests);
     while (g != std::end(requests)) {
         if (g->id == hServerListRequest) {
@@ -291,28 +294,26 @@ gameserveritem_t *Steam_Matchmaking_Servers::GetServerDetails( HServerListReques
     PRINT_DEBUG("GetServerDetails %p %i\n", hRequest, iServer);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
-    std::vector <struct Steam_Matchmaking_Servers_Gameserver> gameservers_filtered;
     auto g = std::begin(requests);
     while (g != std::end(requests)) {
         PRINT_DEBUG("equal? %p %p\n", hRequest, g->id);
         if (g->id == hRequest) {
-            gameservers_filtered = g->gameservers_filtered;
-            PRINT_DEBUG("found %u\n", gameservers_filtered.size());
-            break;
+            PRINT_DEBUG("found %u\n", g->gameservers_filtered.size());
+            if (iServer < 0 || static_cast<size_t>(iServer) >= g->gameservers_filtered.size()) {
+                return NULL;
+            }
+            Gameserver *gs = &g->gameservers_filtered[iServer].server;
+            gameserveritem_t *server = &g->gameservers_filtered[iServer].cached_details;
+            *server = gameserveritem_t();
+            server_details(gs, server);
+            PRINT_DEBUG("Returned server details\n");
+            return server;
         }
 
         ++g;
     }
 
-    if (iServer >= gameservers_filtered.size() || iServer < 0) {
-        return NULL;
-    }
-
-    Gameserver *gs = &gameservers_filtered[iServer].server;
-    gameserveritem_t *server = new gameserveritem_t(); //TODO: is the new here ok?
-    server_details(gs, server);
-    PRINT_DEBUG("Returned server details\n");
-    return server;
+    return NULL;
 }
 
 
@@ -325,6 +326,7 @@ gameserveritem_t *Steam_Matchmaking_Servers::GetServerDetails( HServerListReques
 void Steam_Matchmaking_Servers::CancelQuery( HServerListRequest hRequest )
 {
     PRINT_DEBUG("CancelQuery %p\n", hRequest);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     auto g = std::begin(requests);
     while (g != std::end(requests)) {
         if (g->id == hRequest) {

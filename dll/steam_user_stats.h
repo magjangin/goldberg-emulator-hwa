@@ -168,7 +168,7 @@ std::vector<Steam_Leaderboard_Score> load_leaderboard_scores(std::string name)
         unsigned count = output[i];
         i += 1;
 
-        if ((i + count) > output.size()) break;
+        if (count > output.size() - i) break;
 
         for (unsigned j = 0; j < count; ++j) {
             score.score_details.push_back(output[i]);
@@ -611,8 +611,9 @@ const char * GetAchievementDisplayAttribute( const char *pchName, const char *pc
     if (strcmp (pchKey, "name") == 0) {
         try {
             auto it = defined_achievements_find(pchName);
-            if (it != defined_achievements.end()) {
-                return it.value()["displayName"].get_ptr<std::string*>()->c_str();
+            if (it != defined_achievements.end() && it.value().contains("displayName")) {
+                auto *ptr = it.value()["displayName"].get_ptr<std::string*>();
+                if (ptr) return ptr->c_str();
             }
         } catch (...) {}
     }
@@ -620,8 +621,9 @@ const char * GetAchievementDisplayAttribute( const char *pchName, const char *pc
     if (strcmp (pchKey, "desc") == 0) {
         try {
             auto it = defined_achievements_find(pchName);
-            if (it != defined_achievements.end()) {
-                return it.value()["description"].get_ptr<std::string*>()->c_str();
+            if (it != defined_achievements.end() && it.value().contains("description")) {
+                auto *ptr = it.value()["description"].get_ptr<std::string*>();
+                if (ptr) return ptr->c_str();
             }
         } catch (...) {}
     }
@@ -629,8 +631,9 @@ const char * GetAchievementDisplayAttribute( const char *pchName, const char *pc
     if (strcmp (pchKey, "hidden") == 0) {
         try {
             auto it = defined_achievements_find(pchName);
-            if (it != defined_achievements.end()) {
-                return it.value()["hidden"].get_ptr<std::string*>()->c_str();
+            if (it != defined_achievements.end() && it.value().contains("hidden")) {
+                auto *ptr = it.value()["hidden"].get_ptr<std::string*>();
+                if (ptr) return ptr->c_str();
             }
         } catch (...) {}
     }
@@ -657,13 +660,14 @@ bool IndicateAchievementProgress( const char *pchName, uint32 nCurProgress, uint
         if (it != defined_achievements.end()) {
             bool achieved = false;
             if ( ach != user_achievements.end()) {
-                bool achieved = ach->value("earned", false);
+                achieved = ach->value("earned", false);
             }
 
             UserAchievementStored_t data = {};
             data.m_nGameID = settings->get_local_game_id().ToUint64();
             data.m_bGroupAchievement = false;
-            strncpy(data.m_rgchAchievementName, pch_name.c_str(), k_cchStatNameMax);
+            strncpy(data.m_rgchAchievementName, pch_name.c_str(), k_cchStatNameMax - 1);
+            data.m_rgchAchievementName[k_cchStatNameMax - 1] = '\0';
 
             if (achieved) {
                 data.m_nCurProgress = 0;

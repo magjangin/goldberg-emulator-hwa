@@ -222,6 +222,7 @@ bool	SetSyncPlatforms( const char *pchFile, ERemoteStoragePlatform eRemoteStorag
 UGCFileWriteStreamHandle_t FileWriteStreamOpen( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileWriteStreamOpen\n");
+    if (!pchFile) return k_UGCFileStreamHandleInvalid;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     static UGCFileWriteStreamHandle_t handle;
     ++handle;
@@ -235,12 +236,15 @@ UGCFileWriteStreamHandle_t FileWriteStreamOpen( const char *pchFile )
 bool FileWriteStreamWriteChunk( UGCFileWriteStreamHandle_t writeHandle, const void *pvData, int32 cubData )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileWriteStreamWriteChunk\n");
+    if (cubData < 0 || (cubData > 0 && !pvData)) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     auto request = std::find_if(stream_writes.begin(), stream_writes.end(), [&writeHandle](struct Stream_Write const& item) { return item.write_stream_handle == writeHandle; });
     if (stream_writes.end() == request)
         return false;
 
-    std::copy((char *)pvData, (char *)pvData + cubData, std::back_inserter(request->file_data));
+    if (cubData > 0) {
+        std::copy((const char *)pvData, (const char *)pvData + cubData, std::back_inserter(request->file_data));
+    }
     return true;
 }
 
@@ -273,24 +277,32 @@ bool FileWriteStreamCancel( UGCFileWriteStreamHandle_t writeHandle )
 bool	FileExists( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FileExists %s\n", pchFile);
+    if (!pchFile) return false;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return local_storage->file_exists(Local_Storage::remote_storage_folder, pchFile);
 }
 
 bool	FilePersisted( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::FilePersisted\n");
+    if (!pchFile) return false;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return local_storage->file_exists(Local_Storage::remote_storage_folder, pchFile);
 }
 
 int32	GetFileSize( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetFileSize %s\n", pchFile);
+    if (!pchFile) return 0;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return local_storage->file_size(Local_Storage::remote_storage_folder, pchFile);
 }
 
 int64	GetFileTimestamp( const char *pchFile )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetFileTimestamp\n");
+    if (!pchFile) return 0;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return local_storage->file_timestamp(Local_Storage::remote_storage_folder, pchFile);
 }
 
@@ -305,6 +317,7 @@ ERemoteStoragePlatform GetSyncPlatforms( const char *pchFile )
 int32 GetFileCount()
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetFileCount\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     int32 num = local_storage->count_files(Local_Storage::remote_storage_folder);
     PRINT_DEBUG("Steam_Remote_Storage::File count: %i\n", num);
     return num;
@@ -313,6 +326,7 @@ int32 GetFileCount()
 const char *GetFileNameAndSize( int iFile, int32 *pnFileSizeInBytes )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetFileNameAndSize %i\n", iFile);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     static char output_filename[MAX_FILENAME_LENGTH];
     if (local_storage->iterate_file(Local_Storage::remote_storage_folder, iFile, output_filename, pnFileSizeInBytes)) {
         PRINT_DEBUG("Steam_Remote_Storage::Name: |%s|, size: %i\n", output_filename, pnFileSizeInBytes ? *pnFileSizeInBytes : 0);
@@ -328,8 +342,8 @@ bool GetQuota( uint64 *pnTotalBytes, uint64 *puAvailableBytes )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetQuota\n");
     uint64 quota = 2 << 26;
-    *pnTotalBytes = quota;
-    *puAvailableBytes = (quota);
+    if (pnTotalBytes) *pnTotalBytes = quota;
+    if (puAvailableBytes) *puAvailableBytes = (quota);
     return true;
 }
 
@@ -337,8 +351,8 @@ bool GetQuota( int32 *pnTotalBytes, int32 *puAvailableBytes )
 {
     PRINT_DEBUG("Steam_Remote_Storage::GetQuota\n");
     uint64 quota = 2 << 26;
-    *pnTotalBytes = quota;
-    *puAvailableBytes = (quota);
+    if (pnTotalBytes) *pnTotalBytes = static_cast<int32>(quota);
+    if (puAvailableBytes) *puAvailableBytes = static_cast<int32>(quota);
     return true;
 }
 

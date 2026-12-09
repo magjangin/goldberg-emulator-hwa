@@ -1,64 +1,85 @@
 $fi = $args[0]
 
-if( ! $fi )
-{
+if (-not $fi) {
   $fi = "steam_api.dll"
 
-  if( !(Test-Path $fi) )
-  {
+  if (-not (Test-Path $fi)) {
     $fi = "steam_api64.dll"
   }
 
-  if( !(Test-Path $fi) )
-  {
+  if (-not (Test-Path $fi)) {
     Write-Output "Failed to find steam_api or steam_api64"
-    Return 1
+    return 1
   }
-}
-else
-{
-  if( !(Test-Path $fi) )
-  {
+} else {
+  if (-not (Test-Path $fi)) {
     Write-Output "Failed to find $fi"
-    Return 1
+    return 1
   }
 }
 
-function findinterface($api, [string]$pattern = "$api[0-9]{3}")
-{
-  $results = Select-String -Pattern $pattern -Path $fi -AllMatches
-  foreach ($r in $results) {
-    foreach ($m in $r.Matches) {
-      Write-Output $m.Value
+# Read DLL once as single-byte latin1 string to avoid 25+ repeated disk scans
+$resolvedPath = (Resolve-Path $fi).Path
+$bytes = [System.IO.File]::ReadAllBytes($resolvedPath)
+$content = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+
+$prefixes = @(
+  "SteamClient",
+  "SteamGameServer",
+  "SteamGameServerStats",
+  "SteamUser",
+  "SteamFriends",
+  "SteamUtils",
+  "SteamMatchMaking",
+  "SteamMatchMakingServers",
+  "STEAMUSERSTATS_INTERFACE_VERSION",
+  "STEAMAPPS_INTERFACE_VERSION",
+  "SteamNetworking",
+  "SteamNetworkingSockets",
+  "SteamNetworkingUtils",
+  "SteamNetworkingMessages",
+  "STEAMREMOTESTORAGE_INTERFACE_VERSION",
+  "STEAMSCREENSHOTS_INTERFACE_VERSION",
+  "STEAMHTTP_INTERFACE_VERSION",
+  "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION",
+  "STEAMUGC_INTERFACE_VERSION",
+  "STEAMAPPLIST_INTERFACE_VERSION",
+  "STEAMMUSIC_INTERFACE_VERSION",
+  "STEAMMUSICREMOTE_INTERFACE_VERSION",
+  "STEAMHTMLSURFACE_INTERFACE_VERSION_",
+  "STEAMINVENTORY_INTERFACE_V",
+  "SteamController",
+  "SteamInput",
+  "SteamParties",
+  "STEAMREMOTEPLAY_INTERFACE_VERSION",
+  "STEAMPARENTALSETTINGS_INTERFACE_VERSION",
+  "SteamMasterServerUpdater",
+  "STEAMVIDEO_INTERFACE_V"
+)
+
+$found = New-Object System.Collections.Generic.List[string]
+$seen = New-Object System.Collections.Generic.HashSet[string]
+
+foreach ($prefix in $prefixes) {
+  $matches = [regex]::Matches($content, [regex]::Escape($prefix) + "[0-9]{3}")
+  foreach ($m in $matches) {
+    if ($seen.Add($m.Value)) {
+      $found.Add($m.Value)
     }
   }
 }
 
-findinterface SteamClient                            | Out-File -Encoding ASCII -FilePath steam_interfaces.txt
-findinterface SteamGameServer                        | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamGameServerStats                   | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamUser                              | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamFriends                           | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamUtils                             | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamMatchMaking                       | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamMatchMakingServers                | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMUSERSTATS_INTERFACE_VERSION       | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMAPPS_INTERFACE_VERSION            | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamNetworking                        | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMREMOTESTORAGE_INTERFACE_VERSION   | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMSCREENSHOTS_INTERFACE_VERSION     | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMHTTP_INTERFACE_VERSION            | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMUNIFIEDMESSAGES_INTERFACE_VERSION | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-$ctrl = findinterface STEAMCONTROLLER_INTERFACE_VERSION
-if ($ctrl) {
-  $ctrl | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-} else {
-  findinterface STEAMCONTROLLER_INTERFACE_VERSION "STEAMCONTROLLER_INTERFACE_VERSION" | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
+$ctrlMatches = [regex]::Matches($content, "STEAMCONTROLLER_INTERFACE_VERSION[0-9]{3}")
+if ($ctrlMatches.Count -gt 0) {
+  foreach ($m in $ctrlMatches) {
+    if ($seen.Add($m.Value)) {
+      $found.Add($m.Value)
+    }
+  }
+} elseif ($content.Contains("STEAMCONTROLLER_INTERFACE_VERSION")) {
+  if ($seen.Add("STEAMCONTROLLER_INTERFACE_VERSION")) {
+    $found.Add("STEAMCONTROLLER_INTERFACE_VERSION")
+  }
 }
-findinterface STEAMUGC_INTERFACE_VERSION             | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMAPPLIST_INTERFACE_VERSION         | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMMUSIC_INTERFACE_VERSION           | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMMUSICREMOTE_INTERFACE_VERSION     | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMHTMLSURFACE_INTERFACE_VERSION_    | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface STEAMINVENTORY_INTERFACE_V             | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
-findinterface SteamController                        | Out-File -Encoding ASCII -Append -FilePath steam_interfaces.txt
+
+$found | Out-File -Encoding ASCII -FilePath steam_interfaces.txt

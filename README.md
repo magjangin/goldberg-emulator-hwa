@@ -19,8 +19,9 @@
 
 ## 📦 바이너리 다운로드
 
-* **최신 Git 빌드:** [Gitlab Pages 웹사이트](https://mr_goldberg.gitlab.io/goldberg_emulator/)
-* **안정 릴리즈:** [Gitlab Releases](https://gitlab.com/Mr_Goldberg/goldberg_emulator/-/releases)
+* **Hwa Preservation 빌드 (권장):** [GitHub Releases](https://github.com/magjangin/goldberg-emulator-hwa/releases)
+* **업스트림 최신 Git 빌드:** [Gitlab Pages 웹사이트](https://mr_goldberg.gitlab.io/goldberg_emulator/)
+* **업스트림 안정 릴리즈:** [Gitlab Releases](https://gitlab.com/Mr_Goldberg/goldberg_emulator/-/releases)
 
 ---
 
@@ -40,16 +41,17 @@ make debug # 디버그 빌드
    ```
 2. 필요에 맞는 배치 파일을 실행하여 빌드합니다:
    * 일반 릴리즈 빌드: `build_win_release.bat`
+   * 실험적 릴리즈 빌드: `build_win_release_experimental.bat`
    * 실험적 디버그 빌드: `build_win_debug_experimental.bat`
 
 ### CMake 빌드
-CMake를 지원하며, 설치(`install`) 타겟 실행 시 게임 폴더에 바로 적용할 수 있는 형태로 패키징됩니다:
+CMake 3.15+를 지원하며(Windows 정적 런타임 `/MT`는 `CMAKE_MSVC_RUNTIME_LIBRARY`로 자동 설정), 설치(`install`) 타겟 실행 시 게임 폴더에 바로 적용할 수 있는 형태로 패키징됩니다:
 ```bash
-cmake <소스 경로> -DCMAKE_TOOLCHAIN_FILE=<vcpkg 경로>/scripts/buildsystems/vcpkg.cmake
-cmake --build . --target install
+cmake -B build -S . -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg 경로>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows-static
+cmake --build build --config Release --target install
 ```
 
-Windows 환경에서는 루트 디렉터리의 통합 빌드 스크립트로 x86/x64 일반·실험적 빌드를 한 번에 병렬 빌드(`release/`, `release/experimental/` 출력)할 수 있습니다:
+Windows 환경에서는 루트 디렉터리의 통합 빌드 스크립트로 x86/x64 일반·실험적 빌드를 한 번에 병렬 빌드(`release/`, `release/experimental/` 출력)할 수 있습니다. `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT`를 자동 탐지하며 필요 시 `-CMakeExe`, `-VcpkgToolchain`으로 경로를 직접 지정할 수 있습니다:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1
 # 클린 빌드 및 릴리즈 zip 패키징까지 수행하는 경우:

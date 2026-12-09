@@ -72,7 +72,7 @@ void set_details(PublishedFileId_t id, SteamUGCDetails_t *pDetails)
             pDetails->m_eFileType = k_EWorkshopFileTypeCommunity;
             pDetails->m_nCreatorAppID = settings->get_local_game_id().AppID();
             pDetails->m_nConsumerAppID = settings->get_local_game_id().AppID();
-            snprintf(pDetails->m_rgchTitle, sizeof(pDetails->m_rgchDescription), "%s", settings->getMod(id).title.c_str());
+            snprintf(pDetails->m_rgchTitle, sizeof(pDetails->m_rgchTitle), "%s", settings->getMod(id).title.c_str());
             //TODO
         } else {
             pDetails->m_nPublishedFileId = id;
@@ -121,7 +121,10 @@ UGCQueryHandle_t CreateQueryAllUGCRequest( EUGCQuery eQueryType, EUGCMatchingUGC
 UGCQueryHandle_t CreateQueryUGCDetailsRequest( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs )
 {
     PRINT_DEBUG("Steam_UGC::CreateQueryUGCDetailsRequest\n");
-    std::set<PublishedFileId_t> only(pvecPublishedFileID, pvecPublishedFileID + unNumPublishedFileIDs);
+    std::set<PublishedFileId_t> only;
+    if (pvecPublishedFileID && unNumPublishedFileIDs > 0) {
+        only.insert(pvecPublishedFileID, pvecPublishedFileID + unNumPublishedFileIDs);
+    }
     return new_ugc_query(false, only);
 }
 
@@ -436,6 +439,7 @@ bool SetTimeUpdatedDateRange( UGCQueryHandle_t handle, RTime32 rtStart, RTime32 
 SteamAPICall_t RequestUGCDetails( PublishedFileId_t nPublishedFileID, uint32 unMaxAgeSeconds )
 {
     PRINT_DEBUG("Steam_UGC::RequestUGCDetails\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     SteamUGCRequestUGCDetailsResult_t data = {};
     data.m_bCachedData = false;
     set_details(nPublishedFileID, &(data.m_details));
@@ -706,6 +710,7 @@ uint32 GetNumSubscribedItems()
 uint32 GetSubscribedItems( PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries )
 {
     PRINT_DEBUG("Steam_UGC::GetSubscribedItems\n");
+    if (!pvecPublishedFileID || cMaxEntries == 0) return 0;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (cMaxEntries > subscribed.size()) {
         cMaxEntries = subscribed.size();
@@ -811,7 +816,7 @@ SteamAPICall_t StartPlaytimeTracking( PublishedFileId_t *pvecPublishedFileID, ui
 {
     PRINT_DEBUG("Steam_UGC::StartPlaytimeTracking\n");
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    StopPlaytimeTrackingResult_t data;
+    StartPlaytimeTrackingResult_t data;
     data.m_eResult = k_EResultOK;
     return callback_results->addCallResult(data.k_iCallback, &data, sizeof(data));
 }

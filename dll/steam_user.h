@@ -114,7 +114,7 @@ int InitiateGameConnection( void *pAuthBlob, int cbMaxAuthBlob, CSteamID steamID
 {
     PRINT_DEBUG("InitiateGameConnection %i %llu %u %u %u\n", cbMaxAuthBlob, steamIDGameServer.ConvertToUint64(), unIPServer, usPortServer, bSecure);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    if (cbMaxAuthBlob < INITIATE_GAME_CONNECTION_TICKET_SIZE) return 0;
+    if (!pAuthBlob || cbMaxAuthBlob < INITIATE_GAME_CONNECTION_TICKET_SIZE) return 0;
     uint32 out_size = INITIATE_GAME_CONNECTION_TICKET_SIZE;
     ticket_manager->getTicketData(pAuthBlob, INITIATE_GAME_CONNECTION_TICKET_SIZE, &out_size);
     return out_size;
@@ -151,7 +151,7 @@ void RefreshSteam2Login()
 bool GetUserDataFolder( char *pchBuffer, int cubBuffer )
 {
     PRINT_DEBUG("GetUserDataFolder\n");
-    if (!cubBuffer) return false;
+    if (!pchBuffer || cubBuffer <= 0) return false;
 
     std::string user_data = local_storage->get_path(Local_Storage::user_data_storage);
     strncpy(pchBuffer, user_data.c_str(), cubBuffer - 1);

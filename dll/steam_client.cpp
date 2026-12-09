@@ -124,6 +124,15 @@ Steam_Client::Steam_Client()
 
 Steam_Client::~Steam_Client()
 {
+    if (background_keepalive.joinable()) {
+        {
+            std::lock_guard<std::mutex> lck(kill_background_thread_mutex);
+            kill_background_thread = true;
+        }
+        kill_background_thread_cv.notify_one();
+        background_keepalive.join();
+    }
+
     delete steam_gameserver;
     delete steam_gameserver_utils;
     delete steam_gameserverstats;
@@ -177,6 +186,9 @@ Steam_Client::~Steam_Client()
     delete callback_results_server;
     delete callback_results_client;
     delete network;
+    delete settings_server;
+    delete settings_client;
+    delete local_storage;
 }
 
 void Steam_Client::userLogIn()
@@ -609,7 +621,7 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         }
 
         return (void *)(ISteamGameCoordinator *)steam_game_coordinator_temp;
-    } else if (strstr(pchVersion, STEAMTV_INTERFACE_VERSION) == pchVersion) {
+    } else if (strstr(pchVersion, "STEAMTV_INTERFACE") == pchVersion) {
         return (void *)(ISteamTV *)steam_tv;
     } else if (strstr(pchVersion, "SteamNetworkingUtils") == pchVersion) {
             if (strcmp(pchVersion, "SteamNetworkingUtils001") == 0) {
@@ -1439,6 +1451,7 @@ void Steam_Client::RegisterCallback( class CCallbackBase *pCallback, int iCallba
 
 void Steam_Client::UnregisterCallback( class CCallbackBase *pCallback)
 {
+    if (!pCallback) return;
     int iCallback = pCallback->GetICallback();
     int base_callback = (iCallback / 100) * 100;
     int callback_id = iCallback % 100;
@@ -1663,6 +1676,7 @@ void Steam_Client::UnregisterCallback( class CCallbackBase *pCallback)
 
 void Steam_Client::RegisterCallResult( class CCallbackBase *pCallback, SteamAPICall_t hAPICall)
 {
+    if (!pCallback) return;
     PRINT_DEBUG("Steam_Client::RegisterCallResult %llu %i\n", hAPICall, pCallback->GetICallback());
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     callback_results_client->addCallBack(hAPICall, pCallback);
@@ -1672,6 +1686,7 @@ void Steam_Client::RegisterCallResult( class CCallbackBase *pCallback, SteamAPIC
 
 void Steam_Client::UnregisterCallResult( class CCallbackBase *pCallback, SteamAPICall_t hAPICall)
 {
+    if (!pCallback) return;
     PRINT_DEBUG("Steam_Client::UnregisterCallResult %llu %i\n", hAPICall, pCallback->GetICallback());
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     callback_results_client->rmCallBack(hAPICall, pCallback);
@@ -1681,7 +1696,13 @@ void Steam_Client::UnregisterCallResult( class CCallbackBase *pCallback, SteamAP
 void Steam_Client::RunCallbacks(bool runClientCB, bool runGameserverCB)
 {
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    if (!background_keepalive.joinable()) background_keepalive = std::thread(background_thread, this);
+    if (!background_keepalive.joinable()) {
+        {
+            std::lock_guard<std::mutex> lck(kill_background_thread_mutex);
+            kill_background_thread = false;
+        }
+        background_keepalive = std::thread(background_thread, this);
+    }
 
     network->Run();
     PRINT_DEBUG("Steam_Client::RunCallbacks steam_matchmaking_servers\n");

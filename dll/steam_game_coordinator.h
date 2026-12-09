@@ -77,6 +77,7 @@ Steam_Game_Coordinator(class Settings *settings, class Networking *network, clas
 EGCResults SendMessage_( uint32 unMsgType, const void *pubData, uint32 cubData )
 {
     PRINT_DEBUG("Steam_Game_Coordinator::SendMessage %X %u len %u\n", unMsgType, (~protobuf_mask) & unMsgType, cubData);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (protobuf_mask & unMsgType) {
         uint32 message_type = (~protobuf_mask) & unMsgType;
         if (message_type == 4006) { //client hello
@@ -96,6 +97,7 @@ EGCResults SendMessage_( uint32 unMsgType, const void *pubData, uint32 cubData )
 bool IsMessageAvailable( uint32 *pcubMsgSize )
 {
     PRINT_DEBUG("Steam_Game_Coordinator::IsMessageAvailable\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (outgoing_messages.size()) {
         if (pcubMsgSize) *pcubMsgSize = outgoing_messages.front().size();
         return true;
@@ -111,12 +113,18 @@ bool IsMessageAvailable( uint32 *pcubMsgSize )
 EGCResults RetrieveMessage( uint32 *punMsgType, void *pubDest, uint32 cubDest, uint32 *pcubMsgSize )
 {
     PRINT_DEBUG("Steam_Game_Coordinator::RetrieveMessage\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (outgoing_messages.size()) {
         if (outgoing_messages.front().size() > cubDest) {
             return k_EGCResultBufferTooSmall;
         }
+        if (!pubDest && !outgoing_messages.front().empty()) {
+            return k_EGCResultBufferTooSmall;
+        }
 
-        outgoing_messages.front().copy((char *)pubDest, cubDest);
+        if (pubDest && !outgoing_messages.front().empty()) {
+            outgoing_messages.front().copy((char *)pubDest, cubDest);
+        }
         if (pcubMsgSize) *pcubMsgSize = outgoing_messages.front().size();
         if (punMsgType && outgoing_messages.front().size() >= sizeof(uint32)) {
             outgoing_messages.front().copy((char *)punMsgType, sizeof(uint32));

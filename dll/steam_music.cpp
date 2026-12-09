@@ -26,6 +26,7 @@ Steam_Music::Steam_Music(class SteamCallBacks *callbacks)
 
 void Steam_Music::change_playstate(int new_playing)
 {
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (new_playing != playing) {
         PlaybackStatusHasChanged_t data;
         callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
@@ -43,7 +44,8 @@ bool Steam_Music::BIsEnabled()
 bool Steam_Music::BIsPlaying()
 {
     PRINT_DEBUG("Steam_Music::BIsPlaying\n");
-    return playing > 0;
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    return playing == 2;
 }
 
 
@@ -94,6 +96,7 @@ void Steam_Music::PlayNext()
 void Steam_Music::SetVolume( float flVolume )
 {
     PRINT_DEBUG("Steam_Music::SetVolume\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     if (flVolume > 1.0)
         flVolume = 1.0;
@@ -101,12 +104,11 @@ void Steam_Music::SetVolume( float flVolume )
         flVolume = 0.0;
 
     if (flVolume != volume) {
+        volume = flVolume;
         VolumeHasChanged_t data;
         data.m_flNewVolume = volume;
         callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
     }
-
-    volume = flVolume;
 }
 
 float Steam_Music::GetVolume()

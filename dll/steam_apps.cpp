@@ -63,6 +63,7 @@ bool Steam_Apps::BIsVACBanned()
 const char *Steam_Apps::GetCurrentGameLanguage()
 {
     PRINT_DEBUG("GetCurrentGameLanguage\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return settings->get_language();
 }
 
@@ -77,12 +78,16 @@ const char *Steam_Apps::GetAvailableGameLanguages()
         int len = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "settings/available_languages.txt", buf, sizeof(buf) - 1);
         if (len > 0) {
             std::string raw(buf, len);
-            raw.erase(std::remove(raw.begin(), raw.end(), '\r'), raw.end());
-            std::replace(raw.begin(), raw.end(), '\n', ',');
-            if (!raw.empty() && raw.back() == ',') {
-                raw.pop_back();
+            std::stringstream ss(raw);
+            std::string line;
+            std::string joined;
+            while (std::getline(ss, line)) {
+                line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
+                if (line.empty()) continue;
+                if (!joined.empty()) joined += ",";
+                joined += line;
             }
-            langs = raw;
+            langs = joined;
         } else {
             if (!settings->supported_languages.empty()) {
                 std::string raw;
@@ -309,6 +314,7 @@ bool Steam_Apps::BIsAppInstalled( AppId_t appID )
 CSteamID Steam_Apps::GetAppOwner()
 {
     PRINT_DEBUG("GetAppOwner\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return settings->get_local_steam_id();
 }
 
@@ -335,6 +341,7 @@ bool Steam_Apps::GetDlcDownloadProgress( AppId_t nAppID, uint64 *punBytesDownloa
 int Steam_Apps::GetAppBuildId()
 {
     PRINT_DEBUG("GetAppBuildId\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return this->settings->build_id;
 }
 
@@ -355,7 +362,7 @@ SteamAPICall_t Steam_Apps::GetFileDetails( const char* pszFileName )
     PRINT_DEBUG("GetFileDetails %s\n", pszFileName);
     FileDetailsResult_t data = {};
     //TODO? this function should only return found if file is actually part of the steam depots
-    if (file_exists_(pszFileName)) {
+    if (pszFileName && file_exists_(pszFileName)) {
         data.m_eResult = k_EResultOK; //
         std::ifstream stream(utf8_decode(pszFileName), std::ios::binary);
         SHA1 checksum;

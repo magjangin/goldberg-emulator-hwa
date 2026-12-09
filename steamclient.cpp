@@ -10,7 +10,10 @@
 extern "C" __declspec( dllexport )  void *CreateInterface( const char *pName, int *pReturnCode )
 {
     //PRINT_DEBUG("steamclient CreateInterface %s\n", pName);
-    HMODULE steam_api = LoadLibraryA(DLL_NAME);
+    HMODULE steam_api = GetModuleHandleA(DLL_NAME);
+    if (!steam_api) {
+        steam_api = LoadLibraryA(DLL_NAME);
+    }
     if (!steam_api) {
         if (pReturnCode) *pReturnCode = 1;
         return nullptr;

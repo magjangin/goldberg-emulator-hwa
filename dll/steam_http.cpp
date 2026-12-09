@@ -78,6 +78,7 @@ HTTPRequestHandle Steam_HTTP::CreateHTTPRequest( EHTTPMethod eHTTPRequestMethod,
 bool Steam_HTTP::SetHTTPRequestContextValue( HTTPRequestHandle hRequest, uint64 ulContextValue )
 {
     PRINT_DEBUG("SetHTTPRequestContextValue\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -94,6 +95,7 @@ bool Steam_HTTP::SetHTTPRequestContextValue( HTTPRequestHandle hRequest, uint64 
 bool Steam_HTTP::SetHTTPRequestNetworkActivityTimeout( HTTPRequestHandle hRequest, uint32 unTimeoutSeconds )
 {
     PRINT_DEBUG("SetHTTPRequestNetworkActivityTimeout\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -108,6 +110,7 @@ bool Steam_HTTP::SetHTTPRequestNetworkActivityTimeout( HTTPRequestHandle hReques
 bool Steam_HTTP::SetHTTPRequestHeaderValue( HTTPRequestHandle hRequest, const char *pchHeaderName, const char *pchHeaderValue )
 {
     PRINT_DEBUG("SetHTTPRequestHeaderValue %s %s\n", pchHeaderName, pchHeaderValue);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -123,6 +126,7 @@ bool Steam_HTTP::SetHTTPRequestHeaderValue( HTTPRequestHandle hRequest, const ch
 bool Steam_HTTP::SetHTTPRequestGetOrPostParameter( HTTPRequestHandle hRequest, const char *pchParamName, const char *pchParamValue )
 {
     PRINT_DEBUG("SetHTTPRequestGetOrPostParameter\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -140,6 +144,7 @@ bool Steam_HTTP::SetHTTPRequestGetOrPostParameter( HTTPRequestHandle hRequest, c
 bool Steam_HTTP::SendHTTPRequest( HTTPRequestHandle hRequest, SteamAPICall_t *pCallHandle )
 {
     PRINT_DEBUG("SendHTTPRequest %u %p\n", hRequest, pCallHandle);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -181,6 +186,7 @@ bool Steam_HTTP::SendHTTPRequestAndStreamResponse( HTTPRequestHandle hRequest, S
 bool Steam_HTTP::DeferHTTPRequest( HTTPRequestHandle hRequest )
 {
     PRINT_DEBUG("DeferHTTPRequest\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -195,6 +201,7 @@ bool Steam_HTTP::DeferHTTPRequest( HTTPRequestHandle hRequest )
 bool Steam_HTTP::PrioritizeHTTPRequest( HTTPRequestHandle hRequest )
 {
     PRINT_DEBUG("PrioritizeHTTPRequest\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -229,6 +236,7 @@ bool Steam_HTTP::GetHTTPResponseHeaderValue( HTTPRequestHandle hRequest, const c
 bool Steam_HTTP::GetHTTPResponseBodySize( HTTPRequestHandle hRequest, uint32 *unBodySize )
 {
     PRINT_DEBUG("GetHTTPResponseBodySize\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -245,6 +253,7 @@ bool Steam_HTTP::GetHTTPResponseBodySize( HTTPRequestHandle hRequest, uint32 *un
 bool Steam_HTTP::GetHTTPResponseBodyData( HTTPRequestHandle hRequest, uint8 *pBodyDataBuffer, uint32 unBufferSize )
 {
     PRINT_DEBUG("GetHTTPResponseBodyData\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -309,6 +318,7 @@ bool Steam_HTTP::GetHTTPDownloadProgressPct( HTTPRequestHandle hRequest, float *
 bool Steam_HTTP::SetHTTPRequestRawPostBody( HTTPRequestHandle hRequest, const char *pchContentType, uint8 *pubBody, uint32 unBodyLen )
 {
     PRINT_DEBUG("SetHTTPRequestRawPostBody %s\n", pchContentType);
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -358,6 +368,7 @@ bool Steam_HTTP::SetHTTPRequestCookieContainer( HTTPRequestHandle hRequest, HTTP
 bool Steam_HTTP::SetHTTPRequestUserAgentInfo( HTTPRequestHandle hRequest, const char *pchUserAgentInfo )
 {
     PRINT_DEBUG("SetHTTPRequestUserAgentInfo\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -371,6 +382,7 @@ bool Steam_HTTP::SetHTTPRequestUserAgentInfo( HTTPRequestHandle hRequest, const 
 bool Steam_HTTP::SetHTTPRequestRequiresVerifiedCertificate( HTTPRequestHandle hRequest, bool bRequireVerifiedCertificate )
 {
     PRINT_DEBUG("SetHTTPRequestRequiresVerifiedCertificate\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -385,6 +397,7 @@ bool Steam_HTTP::SetHTTPRequestRequiresVerifiedCertificate( HTTPRequestHandle hR
 bool Steam_HTTP::SetHTTPRequestAbsoluteTimeoutMS( HTTPRequestHandle hRequest, uint32 unMilliseconds )
 {
     PRINT_DEBUG("SetHTTPRequestAbsoluteTimeoutMS\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
@@ -398,6 +411,7 @@ bool Steam_HTTP::SetHTTPRequestAbsoluteTimeoutMS( HTTPRequestHandle hRequest, ui
 bool Steam_HTTP::GetHTTPRequestWasTimedOut( HTTPRequestHandle hRequest, bool *pbWasTimedOut )
 {
     PRINT_DEBUG("GetHTTPRequestWasTimedOut\n");
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Steam_Http_Request *request = get_request(hRequest);
     if (!request) {
         return false;
