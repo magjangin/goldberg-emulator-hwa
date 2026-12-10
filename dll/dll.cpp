@@ -179,6 +179,8 @@ bool steamclient_has_ipv6_functions()
     return steamclient_has_ipv6_functions_flag || get_steam_client()->gameserver_has_ipv6_functions;
 }
 
+static HSteamPipe user_steam_pipe;
+
 static void *create_client_interface(const char *ver)
 {
     if (!ver) return NULL;
@@ -220,6 +222,8 @@ static void *create_client_interface(const char *ver)
         }
 
         return steam_client;
+    } else if (user_steam_pipe) {
+        return get_steam_client()->GetISteamGenericInterface(CLIENT_HSTEAMUSER, user_steam_pipe, ver);
     } else {
         return NULL;
     }
@@ -256,7 +260,6 @@ STEAMAPI_API void * S_CALLTYPE SteamInternal_ContextInit( void *pContextInitData
 //steam_api.h
 // SteamAPI_Init must be called before using any other API functions. If it fails, an
 // error message will be output to the debugger (or stderr) with further information.
-static HSteamPipe user_steam_pipe;
 STEAMAPI_API steam_bool S_CALLTYPE SteamAPI_Init()
 {
     PRINT_DEBUG("SteamAPI_Init called\n");
@@ -278,6 +281,14 @@ STEAMAPI_API steam_bool S_CALLTYPE SteamAPI_InitAnonymousUser()
 {
     PRINT_DEBUG("SteamAPI_InitAnonymousUser called\n");
     return SteamAPI_Init();
+}
+
+// Steamworks SDK 1.59+ flat initialization entrypoint (ESteamAPIInitResult: 0 = OK, 1 = FailedGeneric)
+STEAMAPI_API int S_CALLTYPE SteamAPI_InitFlat( char *pOutErrMsg )
+{
+    PRINT_DEBUG("SteamAPI_InitFlat called\n");
+    if (pOutErrMsg) pOutErrMsg[0] = '\0';
+    return SteamAPI_Init() ? 0 : 1;
 }
 
 static ISteamUser *old_user_instance;
@@ -668,6 +679,14 @@ STEAMAPI_API steam_bool S_CALLTYPE SteamInternal_GameServer_Init( uint32 unIP, u
     uint32 unFlags = 0;
     if (eServerMode == eServerModeAuthenticationAndSecure) unFlags = k_unServerFlagSecure;
     return get_steam_client()->steam_gameserver->InitGameServer(unIP, usGamePort, usQueryPort, unFlags, 0, pchVersionString);
+}
+
+// Steamworks SDK 1.59+ flat gameserver initialization entrypoint
+STEAMAPI_API int S_CALLTYPE SteamInternal_GameServer_Init_V2( uint32 unIP, uint16 usGamePort, uint16 usQueryPort, EServerMode eServerMode, const char *pchVersionString, char *pOutErrMsg )
+{
+    PRINT_DEBUG("SteamInternal_GameServer_Init_V2 %u %hu %hu %u %s\n", unIP, usGamePort, usQueryPort, eServerMode, pchVersionString);
+    if (pOutErrMsg) pOutErrMsg[0] = '\0';
+    return SteamInternal_GameServer_Init(unIP, 0, usGamePort, usQueryPort, eServerMode, pchVersionString) ? 0 : 1;
 }
 
 //SteamGameServer004 and before:
