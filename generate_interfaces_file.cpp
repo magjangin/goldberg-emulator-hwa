@@ -3,9 +3,11 @@
 #include <fstream>
 #include <streambuf>
 #include <iostream>
+#include <set>
+#include <vector>
 
 
-unsigned int findinterface(std::ofstream &out_file, std::string &file_contents, std::string interface)
+unsigned int findinterface(std::ofstream &out_file, const std::string &file_contents, const std::string &interface, std::set<std::string> &seen)
 {
     std::regex interface_regex(interface);
     auto begin = std::sregex_iterator(file_contents.begin(), file_contents.end(), interface_regex);
@@ -15,8 +17,10 @@ unsigned int findinterface(std::ofstream &out_file, std::string &file_contents, 
     for (std::sregex_iterator i = begin; i != end; ++i) {
         std::smatch match = *i;
         std::string match_str = match.str();
-        out_file << match_str << std::endl;
-        ++matches;
+        if (seen.insert(match_str).second) {
+            out_file << match_str << std::endl;
+            ++matches;
+        }
     }
 
     return matches;
@@ -74,14 +78,16 @@ int main (int argc, char *argv[])
                                                 "STEAMREMOTEPLAY_INTERFACE_VERSION",
                                                 "STEAMPARENTALSETTINGS_INTERFACE_VERSION",
                                                 "SteamMasterServerUpdater",
-                                                "STEAMVIDEO_INTERFACE_V"};
+                                                "STEAMVIDEO_INTERFACE_V",
+                                                "STEAMTIMELINE_INTERFACE_V"};
 
-    for (auto name : interface_names) {
-        findinterface(out_file, steam_api_contents, name + "\\d{3}");
+    std::set<std::string> seen;
+    for (const auto &name : interface_names) {
+        findinterface(out_file, steam_api_contents, name + "\\d{3}", seen);
     }
 
-    if (!findinterface(out_file, steam_api_contents, "STEAMCONTROLLER_INTERFACE_VERSION\\d{3}")) {
-        findinterface(out_file, steam_api_contents, "STEAMCONTROLLER_INTERFACE_VERSION");
+    if (!findinterface(out_file, steam_api_contents, "STEAMCONTROLLER_INTERFACE_VERSION\\d{3}", seen)) {
+        findinterface(out_file, steam_api_contents, "STEAMCONTROLLER_INTERFACE_VERSION", seen);
     }
 
     out_file.close();

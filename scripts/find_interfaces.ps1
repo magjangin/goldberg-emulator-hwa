@@ -54,7 +54,8 @@ $prefixes = @(
   "STEAMREMOTEPLAY_INTERFACE_VERSION",
   "STEAMPARENTALSETTINGS_INTERFACE_VERSION",
   "SteamMasterServerUpdater",
-  "STEAMVIDEO_INTERFACE_V"
+  "STEAMVIDEO_INTERFACE_V",
+  "STEAMTIMELINE_INTERFACE_V"
 )
 
 $found = New-Object System.Collections.Generic.List[string]

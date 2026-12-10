@@ -1,6 +1,6 @@
 # goldberg_emulator-0.2.5 — 인수인계 문서 (AGENTS.md)
 
-> 최종 갱신일: 2026-12-09. v1.0.2 ~ v1.0.12 전수 감사·안전성/업데이트 내성 강화·병목 해결·CMake 4타겟(x86/x64 일반·실험적) 클린 빌드 검증 및 릴리즈 배포를 완료한 뒤 최신화했다.
+> 최종 갱신일: 2026-12-10. v1.0.13 — 최신 Steamworks SDK(1.59~1.60+) Flat API(`SteamAPI_InitFlat`, `SteamInternal_GameServer_Init_V2`), 인터페이스 폴백·NULL 방어, `STEAMTIMELINE_INTERFACE_V` 지원 및 `CMP0177` 정책 적용 후 4타겟 빌드·패키징 검증을 완료했다.
 
 ## 0. 프로젝트 개요
 
@@ -39,7 +39,8 @@
 - **업데이트 내성 강화 (`CMakeLists.txt`, `build_all_cmake.ps1`, `dll/settings_parser.cpp`, `dll/steam_client.cpp`):**
   - CMake 3.15+ / CMP0091(`CMAKE_MSVC_RUNTIME_LIBRARY`) 정적 런타임 설정으로 CMake 4.x 및 MSVC 업데이트 호환성을 확보했다.
   - `build_all_cmake.ps1`에서 `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT` 동적 탐지 및 타겟 지정(`--target`) 빌드를 적용했다.
-  - 모든 단일값 설정 파일의 UTF-8 BOM 자동 제거, `consume_bom()` 3바이트 미만 파일 `clear()` 복구, `ISteamTV` 접두사 매칭, 최신 Steam 인터페이스(`SteamInput`, `SteamNetworkingSockets/Utils/Messages`, `SteamParties`, `SteamRemotePlay`, `SteamParentalSettings`) 추출 도구를 보강했다.
+  - 모든 단일값 설정 파일의 UTF-8 BOM 자동 제거, `consume_bom()` 3바이트 미만 파일 `clear()` 복구, `ISteamTV` 접두사 매칭, 최신 Steam 인터페이스(`SteamInput`, `SteamNetworkingSockets/Utils/Messages`, `SteamParties`, `SteamRemotePlay`, `SteamParentalSettings`, `SteamTimeline`) 추출 도구를 보강했다.
+  - **최신 SDK(1.59+) Flat 초기화 및 인터페이스 폴백 (`dll/dll.cpp`, `dll/steam_client.cpp`, `CMakeLists.txt`):** `SteamAPI_InitFlat`, `SteamInternal_GameServer_Init_V2` 엔트리포인트를 추가하고 `create_client_interface`의 비-`SteamClient` 폴백 라우팅 및 전 `GetISteam*` `pchVersion` NULL 방어, `generate_interfaces_file.cpp` 중복 제거, `CMP0177` 정책 설정을 적용했다.
 - **오프라인 DRM 주의사항 (`README.md:59`):**
   - Goldberg 에뮬레이터는 SteamStub/Denuvo 등 암호화 DRM을 직접 해제하지 않으므로 필요 시 Steamless 등으로 언팩 후 적용한다.
 - **콜백 인위적 지연 (`blog\1_year.md:17-27`):**

@@ -1,5 +1,8 @@
 # Based on: https://github.com/ttroy50/cmake-examples/blob/master/03-code-generation/protobuf/CMakeLists.txt
 cmake_minimum_required(VERSION 3.15)
+if(POLICY CMP0177)
+  cmake_policy(SET CMP0177 NEW)
+endif()
 
 # Set the project name
 project(goldberg_emulator)
