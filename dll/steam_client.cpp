@@ -100,6 +100,7 @@ Steam_Client::Steam_Client()
     steam_parties = new Steam_Parties(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
     steam_remoteplay = new Steam_RemotePlay(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
     steam_tv = new Steam_TV(settings_client, network, callback_results_client, callbacks_client, run_every_runcb);
+    steam_timeline = new Steam_Timeline(callback_results_client);
 
     PRINT_DEBUG("client init gameserver\n");
     steam_gameserver = new Steam_GameServer(settings_server, network, callbacks_server);
@@ -174,6 +175,7 @@ Steam_Client::~Steam_Client()
     delete steam_parties;
     delete steam_remoteplay;
     delete steam_tv;
+    delete steam_timeline;
 
     delete steam_utils;
     delete steam_friends;
@@ -691,6 +693,8 @@ void *Steam_Client::GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe
         return GetISteamRemotePlay(hSteamUser, hSteamPipe, pchVersion);
     } else if (strstr(pchVersion, "STEAMPARENTALSETTINGS_INTERFACE_VERSION") == pchVersion) {
         return GetISteamParentalSettings(hSteamUser, hSteamPipe, pchVersion);
+    } else if (strstr(pchVersion, "STEAMTIMELINE_INTERFACE_V") == pchVersion) {
+        return GetISteamTimeline(hSteamUser, hSteamPipe, pchVersion);
     } else {
         PRINT_DEBUG("No interface: %s\n", pchVersion);
         //TODO: all the interfaces
@@ -1226,8 +1230,21 @@ ISteamRemotePlay *Steam_Client::GetISteamRemotePlay( HSteamUser hSteamUser, HSte
     return steam_remoteplay;
 }
 
+void *Steam_Client::GetISteamTimeline( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )
+{
+    PRINT_DEBUG("GetISteamTimeline %s\n", pchVersion);
+    if (!steam_pipes.count(hSteamPipe) || !hSteamUser || !pchVersion) return NULL;
+
+    if (strcmp(pchVersion, "STEAMTIMELINE_INTERFACE_V001") == 0) {
+        return (void *)(ISteamTimeline001 *)steam_timeline;
+    }
+
+    return (void *)(ISteamTimeline *)steam_timeline;
+}
+
 void Steam_Client::RegisterCallback( class CCallbackBase *pCallback, int iCallback)
 {
+    if (!pCallback) return;
     int base_callback = (iCallback / 100) * 100;
     int callback_id = iCallback % 100;
     bool isGameServer = CCallbackMgr::isServer(pCallback);

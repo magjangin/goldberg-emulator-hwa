@@ -60,6 +60,18 @@ function Invoke-CMakeBuild {
 
     if ($Clean -and (Test-Path $BuildDir)) {
         Remove-Item -Recurse -Force $BuildDir
+    } elseif (Test-Path "$BuildDir/CMakeFiles") {
+        $compilerFiles = Get-ChildItem -Path "$BuildDir/CMakeFiles" -Recurse -Filter "CMake*Compiler.cmake" -ErrorAction SilentlyContinue
+        foreach ($cf in $compilerFiles) {
+            $content = Get-Content $cf.FullName -Raw -ErrorAction SilentlyContinue
+            if ($content -match 'set\(CMAKE_C(?:XX)?_COMPILER\s+"([^"]+)"\)') {
+                if (-not (Test-Path $Matches[1])) {
+                    Write-Host "Detected stale compiler cache ($($Matches[1])) after Visual Studio update; resetting $BuildDir..."
+                    Remove-Item -Recurse -Force $BuildDir
+                    break
+                }
+            }
+        }
     }
 
     if (-not (Test-Path "$BuildDir/CMakeCache.txt")) {

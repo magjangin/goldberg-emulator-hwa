@@ -1,6 +1,6 @@
 # goldberg_emulator-0.2.5 — 인수인계 문서 (AGENTS.md)
 
-> 최종 갱신일: 2026-12-10. v1.0.13 — 최신 Steamworks SDK(1.59~1.60+) Flat API(`SteamAPI_InitFlat`, `SteamInternal_GameServer_Init_V2`), 인터페이스 폴백·NULL 방어, `STEAMTIMELINE_INTERFACE_V` 지원 및 `CMP0177` 정책 적용 후 4타겟 빌드·패키징 검증을 완료했다.
+> 최종 갱신일: 2026-12-12. v1.0.14 — Steamworks SDK 1.60+ `ISteamTimeline`(`STEAMTIMELINE_INTERFACE_V001`~`V004`) 인터페이스·Flat API 전체 구현, `SteamCallResults` 120초 좀비 콜백 누적 병목 제거, `steam_interfaces.txt`·언어·베타 설정 BOM/주석 방어, 전용 서버 파이프 폴백 및 `GetLaunchQueryParam` 실행 인자 파싱 강화를 적용하고 4타겟 빌드·패키징 검증을 완료했다.
 
 ## 0. 프로젝트 개요
 
@@ -29,18 +29,19 @@
 
 - **DLC 목록 제공 + 전체 잠금 해제 동시 지원 (`unlock_all_dlc.txt`):**
   - 일부 게임은 `BGetDLCDataByIndex` / `GetDLCCount`로 DLC 목록을 조회하면서 `BIsDlcInstalled` / `BIsSubscribedApp`으로 소유 여부를 검사한다. `DLC.txt`로 목록을 제공하면서 `steam_settings/unlock_all_dlc.txt`로 전체 해제를 강제할 수 있도록 `dll/settings_parser.cpp` 및 `dll/steam_apps.cpp`를 패치했다.
-- **실제 실행 인자 전달 (`Steam_Apps::GetLaunchCommandLine`):**
-  - Windows에서 `GetCommandLineA()`를 반환해 커맨드라인 기반 런처/게임 호환성을 확보했다 (`dll/steam_apps.cpp`).
+- **실제 실행 인자 전달 (`Steam_Apps::GetLaunchCommandLine`, `GetLaunchQueryParam`):**
+  - Windows에서 `GetCommandLineA()`를 반환하고 `?key=val` 및 `-key=val`/`+key val` 형식의 실행 쿼리 파라미터를 파싱해 최신 런처/게임 호환성을 확보했다 (`dll/steam_apps.cpp`).
 - **언어/베타 이름 동적 로드 (`GetAvailableGameLanguages`, `GetCurrentBetaName`):**
-  - `settings/available_languages.txt`, `settings/beta_name.txt` 지원 및 `global_mutex` 락으로 멀티스레드 데이터 레이스를 방지한다.
-- **O(1) DLC·Mod 조회 및 RemoteStorage 파일 순회 최적화 (`dll/settings.h`, `dll/settings.cpp`, `dll/local_storage.h`, `dll/local_storage.cpp`):**
+  - `settings/available_languages.txt`, `settings/beta_name.txt`에서 UTF-8 BOM 및 `#` 주석을 자동 제거하고 `global_mutex` 락으로 멀티스레드 데이터 레이스를 방지한다.
+- **O(1) DLC·Mod 조회, RemoteStorage 파일 순회 및 CallResults 수명 최적화 (`dll/settings.h`, `dll/settings.cpp`, `dll/local_storage.h`, `dll/local_storage.cpp`, `dll/base.h`):**
   - 기존 `std::vector` 선형 탐색(`std::find_if`)은 DLC가 많은 게임에서 초기화 및 `BGetDLCDataByIndex` 순회 시 $O(N^2)$ 병목을 유발했다. `dlc_index_by_appid` 및 `mod_index_by_id` 해시 인덱스를 추가해 삽입/조회를 $O(1)$로 최적화했다.
   - `Local_Storage::iterate_file()`가 매 인덱스마다 전체 세이브 폴더를 재귀 스캔하던 $O(N^2)$ 병목을 폴더별 파일 목록 캐시(`cached_files_by_folder`, 쓰기/삭제 시 무효화)로 해결했다.
+  - `SteamCallResults::runCallResults()`에서 일반 브로드캐스트 콜백(`!keep_for_api_result`)과 이미 `GetAPICallResult`로 소비된 비동기 결과(`consumed`)까지 120초(`STEAM_CALLRESULT_TIMEOUT`) 동안 벡터에 잔류하던 메모리·선형 탐색 병목을 즉시 해제로 해결했다.
 - **업데이트 내성 강화 (`CMakeLists.txt`, `build_all_cmake.ps1`, `dll/settings_parser.cpp`, `dll/steam_client.cpp`):**
   - CMake 3.15+ / CMP0091(`CMAKE_MSVC_RUNTIME_LIBRARY`) 정적 런타임 설정으로 CMake 4.x 및 MSVC 업데이트 호환성을 확보했다.
-  - `build_all_cmake.ps1`에서 `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT` 동적 탐지 및 타겟 지정(`--target`) 빌드를 적용했다.
+  - `build_all_cmake.ps1`에서 `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT` 동적 탐지, Visual Studio 업데이트로 구버전 `cl.exe` 경로가 사라진 스테일 CMake 캐시 자동 감지·재구성, 타겟 지정(`--target`) 빌드를 적용했다.
   - 모든 단일값 설정 파일의 UTF-8 BOM 자동 제거, `consume_bom()` 3바이트 미만 파일 `clear()` 복구, `ISteamTV` 접두사 매칭, 최신 Steam 인터페이스(`SteamInput`, `SteamNetworkingSockets/Utils/Messages`, `SteamParties`, `SteamRemotePlay`, `SteamParentalSettings`, `SteamTimeline`) 추출 도구를 보강했다.
-  - **최신 SDK(1.59+) Flat 초기화 및 인터페이스 폴백 (`dll/dll.cpp`, `dll/steam_client.cpp`, `CMakeLists.txt`):** `SteamAPI_InitFlat`, `SteamInternal_GameServer_Init_V2` 엔트리포인트를 추가하고 `create_client_interface`의 비-`SteamClient` 폴백 라우팅 및 전 `GetISteam*` `pchVersion` NULL 방어, `generate_interfaces_file.cpp` 중복 제거, `CMP0177` 정책 설정을 적용했다.
+  - **최신 SDK(1.59~1.61+) Flat 초기화·Timeline 인터페이스 및 폴백 (`dll/dll.cpp`, `dll/steam_timeline.h`, `dll/steam_client.cpp`, `dll/flat.cpp`, `CMakeLists.txt`):** `SteamAPI_InitFlat`(래핑 크랙 DLL 폴백 포함), `SteamInternal_GameServer_Init_V2`, `ISteamTimeline`(`STEAMTIMELINE_INTERFACE_V001`~`V004` 및 전체 `SteamAPI_ISteamTimeline_*` Flat 심볼)을 구현하고 `create_client_interface`의 전용 서버 파이프(`server_steam_pipe`) 폴백 라우팅 및 전 `GetISteam*` `pchVersion` NULL 방어, `CMP0177` 정책 설정을 적용했다.
 - **오프라인 DRM 주의사항 (`README.md:59`):**
   - Goldberg 에뮬레이터는 SteamStub/Denuvo 등 암호화 DRM을 직접 해제하지 않으므로 필요 시 Steamless 등으로 언팩 후 적용한다.
 - **콜백 인위적 지연 (`blog\1_year.md:17-27`):**
@@ -48,7 +49,7 @@
 
 ## 4. 핵심 수정 파일 및 파이프라인
 
-- `dll/base.h`, `dll/base.cpp`, `dll/dll.cpp`, `dll/flat.cpp`: `CCallbackMgr::SetUnregister` 비트 NOT(`~`) 수정, `SteamCallResults::runCallResults` 재진입 OOB·완료 콜백 재검증 방어, `whitelist_ips` 전용 뮤텍스 보호, `is_lan_ip`/`beginAuth` 널·크기 검증, `get_current_path` UTF-8(`_wgetcwd`), `file_size_` 64비트(`_wstat64`), `SteamAPI_Shutdown`/`SteamGameServer_Shutdown` 중복 호출 `global_counter` 언더플로우 방어, `ManualDispatch` 락·빈 벡터 방어, `steam_interfaces.txt` 접두사 매칭(`SteamNetworking0` 충돌 해소)·`#` 주석 무시, `SteamAPI_SteamTV_v001` `STEAMAPI_API` 내보내기 복구
+- `dll/base.h`, `dll/base.cpp`, `dll/dll.cpp`, `dll/flat.cpp`, `dll/steam_timeline.h`: `ISteamTimeline`(`V001`~`V004`) 가상 테이블·Flat 내보내기 구현, `SteamCallResults` 브로드캐스트/소비 완료 항목 즉시 정리, `get_full_lib_path` 32768자 긴 경로 동적 버퍼 확장, `DllMain` 이중 역슬래시 수정 및 `GetModuleHandleW` 전환, `SteamAPI_RegisterCallback` 널 역참조 크래시 방어, `ManualDispatch` 초기화 락·종료 시 큐 초기화, `steam_interfaces.txt` UTF-8 BOM·인라인 `#` 주석 제거, `server_steam_pipe` 폴백, `SteamAPI_SteamTV_v001` 내보내기 복구
 - `dll/local_storage.h`, `dll/local_storage.cpp`, `dll/settings.h`, `dll/settings.cpp`, `dll/settings_parser.cpp`: `DLCs`/`mods` $O(1)$ 해시 인덱스 조회, `iterate_file` 폴더 캐시로 $O(N^2)$ 스캔 병목 제거, `consume_bom` 3바이트 미만 `clear()` 수정 및 단일값 파일 UTF-8 BOM 제거, `language.txt` sanitize 후 `supported_languages` 매칭, `STBIW_WINDOWS_UTF8`·`_wrename`·`load_image` 32비트 오버플로우 방어, `sanitize_file_name` `<`/`>`/`..` 방어, `settings.cpp` `tolower` UB 제거
 - `dll/network.cpp`: `get_broadcast_info` 및 `resolve_ip`(`freeaddrinfo`) 메모리 누수 수정, 생성자 미초기화 소켓·실패 경로 소켓 누수·`tcp_socket` 오타 수정, `Run()` `accept()` 루프 `addr` 섀도잉 제거, `peek_buffer_tcp` 비정상 프레임 소켓 종료, `recv_tcp` 32MB 상한·EOF 처리, `sendToIPPort` 빈 `ids` 방어
 - `dll/appticket.h`, `dll/steam_user.h`, `dll/steam_user_stats.h`, `dll/steam_ugc.h`, `dll/steam_inventory.h`: `Steam_UGC::set_details` 타이틀 버퍼 오버플로우(`sizeof(m_rgchTitle)`) 및 `StartPlaytimeTracking` 콜백 타입 수정, `GetItemDefinitionProperty` 널·0크기 4GB `memset` 언더플로우 수정, `GetAchievementDisplayAttribute` `get_ptr` 널 방어, `load_leaderboard_scores` 정수 오버플로우 및 `IndicateAchievementProgress` 섀도잉·널 종료 수정, `GetUserDataFolder`/`InitiateGameConnection` 널·음수 방어

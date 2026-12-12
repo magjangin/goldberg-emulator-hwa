@@ -7143,4 +7143,151 @@ STEAMAPI_API void SteamAPI_SteamDatagramHostedAddress_SetDevAddress( SteamDatagr
     return self->SetDevAddress(nIP, nPort, popid);
 }
 
+// ISteamTimeline (Steamworks SDK 1.60+ V001..V004)
+STEAMAPI_API ISteamTimeline001 *SteamAPI_SteamTimeline_v001()
+{
+    return (ISteamTimeline001 *)get_steam_client()->GetISteamTimeline(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V001");
+}
+
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v002()
+{
+    return (ISteamTimeline *)get_steam_client()->GetISteamTimeline(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V002");
+}
+
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v003()
+{
+    return (ISteamTimeline *)get_steam_client()->GetISteamTimeline(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V003");
+}
+
+STEAMAPI_API ISteamTimeline *SteamAPI_SteamTimeline_v004()
+{
+    return (ISteamTimeline *)get_steam_client()->GetISteamTimeline(flat_hsteamuser(), flat_hsteampipe(), "STEAMTIMELINE_INTERFACE_V004");
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_SetTimelineStateDescription( void* self, const char * pchDescription, float flTimeDelta )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->SetTimelineStateDescription(pchDescription, flTimeDelta);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_ClearTimelineStateDescription( void* self, float flTimeDelta )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->ClearTimelineStateDescription(flTimeDelta);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_AddTimelineEvent( void* self, const char * pchIcon, const char * pchTitle, const char * pchDescription, uint32 unPriority, float flStartOffsetSeconds, float flDurationSeconds, ETimelineEventClipPriority ePossibleClip )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->AddTimelineEvent(pchIcon, pchTitle, pchDescription, unPriority, flStartOffsetSeconds, flDurationSeconds, ePossibleClip);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_SetTimelineTooltip( void* self, const char * pchDescription, float flTimeDelta )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->SetTimelineTooltip(pchDescription, flTimeDelta);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_ClearTimelineTooltip( void* self, float flTimeDelta )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->ClearTimelineTooltip(flTimeDelta);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_SetTimelineGameMode( void* self, ETimelineGameMode eMode )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->SetTimelineGameMode(eMode);
+}
+
+STEAMAPI_API TimelineEventHandle_t SteamAPI_ISteamTimeline_AddInstantaneousTimelineEvent( void* self, const char * pchTitle, const char * pchDescription, const char * pchIcon, uint32 unIconPriority, float flStartOffsetSeconds, ETimelineEventClipPriority ePossibleClip )
+{
+    if (!self) return 0;
+    return get_steam_client()->steam_timeline->AddInstantaneousTimelineEvent(pchTitle, pchDescription, pchIcon, unIconPriority, flStartOffsetSeconds, ePossibleClip);
+}
+
+STEAMAPI_API TimelineEventHandle_t SteamAPI_ISteamTimeline_AddRangeTimelineEvent( void* self, const char * pchTitle, const char * pchDescription, const char * pchIcon, uint32 unIconPriority, float flStartOffsetSeconds, float flDuration, ETimelineEventClipPriority ePossibleClip )
+{
+    if (!self) return 0;
+    return get_steam_client()->steam_timeline->AddRangeTimelineEvent(pchTitle, pchDescription, pchIcon, unIconPriority, flStartOffsetSeconds, flDuration, ePossibleClip);
+}
+
+STEAMAPI_API TimelineEventHandle_t SteamAPI_ISteamTimeline_StartRangeTimelineEvent( void* self, const char * pchTitle, const char * pchDescription, const char * pchIcon, uint32 unPriority, float flStartOffsetSeconds, ETimelineEventClipPriority ePossibleClip )
+{
+    if (!self) return 0;
+    return get_steam_client()->steam_timeline->StartRangeTimelineEvent(pchTitle, pchDescription, pchIcon, unPriority, flStartOffsetSeconds, ePossibleClip);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_UpdateRangeTimelineEvent( void* self, TimelineEventHandle_t ulEvent, const char * pchTitle, const char * pchDescription, const char * pchIcon, uint32 unPriority, ETimelineEventClipPriority ePossibleClip )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->UpdateRangeTimelineEvent(ulEvent, pchTitle, pchDescription, pchIcon, unPriority, ePossibleClip);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_EndRangeTimelineEvent( void* self, TimelineEventHandle_t ulEvent, float flEndOffsetSeconds )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->EndRangeTimelineEvent(ulEvent, flEndOffsetSeconds);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_RemoveTimelineEvent( void* self, TimelineEventHandle_t ulEvent )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->RemoveTimelineEvent(ulEvent);
+}
+
+STEAMAPI_API SteamAPICall_t SteamAPI_ISteamTimeline_DoesEventRecordingExist( void* self, TimelineEventHandle_t ulEvent )
+{
+    if (!self) return k_uAPICallInvalid;
+    return get_steam_client()->steam_timeline->DoesEventRecordingExist(ulEvent);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_StartGamePhase( void* self )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->StartGamePhase();
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_EndGamePhase( void* self )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->EndGamePhase();
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_SetGamePhaseID( void* self, const char * pchPhaseID )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->SetGamePhaseID(pchPhaseID);
+}
+
+STEAMAPI_API SteamAPICall_t SteamAPI_ISteamTimeline_DoesGamePhaseRecordingExist( void* self, const char * pchPhaseID )
+{
+    if (!self) return k_uAPICallInvalid;
+    return get_steam_client()->steam_timeline->DoesGamePhaseRecordingExist(pchPhaseID);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_AddGamePhaseTag( void* self, const char * pchTagName, const char * pchTagIcon, const char * pchTagGroup, uint32 unPriority )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->AddGamePhaseTag(pchTagName, pchTagIcon, pchTagGroup, unPriority);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_SetGamePhaseAttribute( void* self, const char * pchAttributeGroup, const char * pchAttributeValue, uint32 unPriority )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->SetGamePhaseAttribute(pchAttributeGroup, pchAttributeValue, unPriority);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_OpenOverlayToGamePhase( void* self, const char * pchPhaseID )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->OpenOverlayToGamePhase(pchPhaseID);
+}
+
+STEAMAPI_API void SteamAPI_ISteamTimeline_OpenOverlayToTimelineEvent( void* self, const TimelineEventHandle_t ulEvent )
+{
+    if (!self) return;
+    get_steam_client()->steam_timeline->OpenOverlayToTimelineEvent(ulEvent);
+}
+
 #endif
