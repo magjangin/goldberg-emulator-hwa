@@ -7,8 +7,8 @@
 
 만약 게임에 적용된 기존 오리지널 스팀 API 파일이 2016년 5월 이전 버전이고(파일 속성 -> 디지털 서명 -> 타임스탬프에서 확인 가능) 에뮬레이터를 적용했을 때 게임이 정상 작동하지 않는다면, 에뮬레이터 바로 옆에 steam_interfaces.txt 파일을 추가해야 할 수 있습니다. 
 이 파일은 에뮬레이터가 사용할 각 스팀 인터페이스의 버전을 설정합니다. (레지던트 이블 5용 예시 파일이 제공되어 있으며, UTF-8 BOM, 빈 줄, 인라인 `#` 주석은 자동으로 무시됩니다. 최신 Steamworks SDK 1.59~1.61+의 `SteamAPI_InitFlat` 및 `STEAMTIMELINE_INTERFACE_V001`~`V004`도 기본 내장되어 있습니다.)
-- 윈도우 사용자의 경우: tools 폴더에 있는 도구를 사용해 steam_interfaces.txt를 자동 생성할 수 있습니다.
-- 리눅스 사용자의 경우: linux/tools 폴더 또는 소스 저장소의 scripts 폴더에 있는 스크립트를 사용하여 생성할 수 있습니다.
+- 윈도우 사용자의 경우: tools 폴더에 있는 `generate_interfaces_file.exe`(또는 `generate_interfaces_file64.exe`, `find_interfaces.ps1`) 도구를 사용해 `steam_interfaces.txt`를 자동 생성할 수 있습니다.
+- 리눅스 사용자의 경우: `tools/find_interfaces.sh` 또는 소스 저장소의 `scripts/find_interfaces.sh` 스크립트를 사용하여 생성할 수 있습니다.
 - 또는 헥스 에디터로 오리지널 DLL 파일을 열어 "SteamUser0" 과 같은 문자열을 직접 찾아서 버전을 적거나, 해당 게임에서 작동하는 타 크랙의 설정 파일을 참조하여 직접 작성할 수도 있습니다.
 
 게임에 스팀웍스(Steamworks) 이외의 다른 외부 DRM이 걸려 있는 경우, 에뮬레이터를 사용하기 전에 먼저 해당 DRM을 해제(크랙)해야 합니다.
@@ -39,8 +39,8 @@ DLC:
 이를 위해 에뮬레이터 dll 파일 바로 옆에 steam_settings 폴더를 생성합니다.
 그 안에 DLC.txt 파일을 작성해 넣습니다. (경로: steam_settings\DLC.txt)
 DLC.txt 파일이 생성되어 있는 경우, 에뮬레이터는 오직 해당 파일 내에 기재된 DLC만 잠금 해제합니다. (파일이 비어있다면 모든 DLC가 잠깁니다.)
-작성 포맷: appid=DLC 이름 (한 줄에 하나씩 작성)
-만약 DLC.txt 파일로 게임에 DLC 목록을 제공하면서도 모든 DLC를 강제로 잠금 해제하고 싶다면, steam_settings\unlock_all_dlc.txt 파일을 생성해 주시면 됩니다. (파일이 비어 있거나 1/true 등을 적으면 전체 DLC 강제 해제, 0/false/disable을 적으면 전체 해제를 비활성화하고 DLC.txt 목록만 적용합니다. 모든 텍스트 설정 파일은 UTF-8 BOM을 자동으로 무시합니다.)
+작성 포맷: appid=DLC 이름 (한 줄에 하나씩 작성, `#`으로 시작하는 주석 줄과 빈 줄은 자동 무시되며 `=` 좌우 공백도 자동 정리됩니다.)
+만약 DLC.txt 파일로 게임에 DLC 목록을 제공하면서도 모든 DLC를 강제로 잠금 해제하고 싶다면, steam_settings\unlock_all_dlc.txt 파일을 생성해 주시면 됩니다. (파일이 비어 있거나 1/true 등을 적으면 전체 DLC 강제 해제, 0/false/disable을 적으면 전체 해제를 비활성화하고 DLC.txt 목록만 적용합니다. 모든 텍스트 설정 파일은 UTF-8 BOM, 빈 줄, `#` 주석을 자동으로 무시합니다.)
 예시 형식은 steam_settings.EXAMPLE 폴더를 참고해 주세요.
 
 언어 지원 (Languages):

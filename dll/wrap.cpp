@@ -39,6 +39,9 @@ size_t STEAM_PATH_SIZE;
 const char *get_steam_path()
 {
     char *home_path = getenv("HOME");
+    if (!home_path || !*home_path) {
+        return strdup("/");
+    }
     char steam_path[STEAM_PATH_CACHE_SIZE];
     char *steam_realpath = nullptr;
 
@@ -48,12 +51,14 @@ const char *get_steam_path()
     // Allocate more space for steam_path if needed (required_size does not count terminator)
     if (required_size > 0 && required_size >= STEAM_PATH_CACHE_SIZE) {
         char *large_steam_path = (char *)malloc(sizeof(char) * (required_size + 1));
-        int check_size = snprintf(large_steam_path, required_size + 1, "%s/.steam/steam", home_path);
-        // Check that path fits this time
-        if (check_size == required_size) {
-            steam_realpath = realpath(large_steam_path, nullptr);
+        if (large_steam_path) {
+            int check_size = snprintf(large_steam_path, required_size + 1, "%s/.steam/steam", home_path);
+            // Check that path fits this time
+            if (check_size == required_size) {
+                steam_realpath = realpath(large_steam_path, nullptr);
+            }
+            free(large_steam_path);
         }
-        free(large_steam_path);
     } else {
         steam_realpath = realpath(steam_path, nullptr);
     }
@@ -62,11 +67,15 @@ const char *get_steam_path()
     if (steam_realpath && *steam_realpath) {
         size_t path_size = strlen(steam_realpath);
         if (steam_realpath[path_size - 1] != PATH_SEPARATOR_CHAR) {
-            steam_realpath = (char *)realloc(steam_realpath, path_size + 2);
-            steam_realpath[path_size] = PATH_SEPARATOR_CHAR;
-            steam_realpath[path_size + 1] = 0;
+            char *resized = (char *)realloc(steam_realpath, path_size + 2);
+            if (resized) {
+                steam_realpath = resized;
+                steam_realpath[path_size] = PATH_SEPARATOR_CHAR;
+                steam_realpath[path_size + 1] = 0;
+            }
         }
     } else {
+        free(steam_realpath);
         // Failsafe to root
         steam_realpath = strdup("/");
     }
@@ -472,7 +481,7 @@ STEAMAPI_API int __wrap_mount(const char *source, const char *target, const char
 STEAMAPI_API int __wrap_unlink(const char *path)
 {
     const char *path_lowercased = lowercase_path(path, false, false);
-    int result = unlink(path);
+    int result = unlink(path_lowercased);
     if (path_lowercased != path) {
         free((void *)path_lowercased);
     }
@@ -482,7 +491,7 @@ STEAMAPI_API int __wrap_unlink(const char *path)
 STEAMAPI_API int __wrap_mkfifo(const char *path, mode_t mode)
 {
     const char *path_lowercased = lowercase_path(path, true, true);
-    int result = mkfifo(path, mode);
+    int result = mkfifo(path_lowercased, mode);
     if (path_lowercased != path) {
         free((void *)path_lowercased);
     }

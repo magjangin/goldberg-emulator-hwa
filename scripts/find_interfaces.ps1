@@ -35,9 +35,11 @@ $prefixes = @(
   "STEAMUSERSTATS_INTERFACE_VERSION",
   "STEAMAPPS_INTERFACE_VERSION",
   "SteamNetworking",
+  "SteamNetworkingSocketsSerialized",
   "SteamNetworkingSockets",
   "SteamNetworkingUtils",
   "SteamNetworkingMessages",
+  "SteamGameCoordinator",
   "STEAMREMOTESTORAGE_INTERFACE_VERSION",
   "STEAMSCREENSHOTS_INTERFACE_VERSION",
   "STEAMHTTP_INTERFACE_VERSION",
@@ -51,9 +53,11 @@ $prefixes = @(
   "SteamController",
   "SteamInput",
   "SteamParties",
+  "SteamMatchGameSearch",
   "STEAMREMOTEPLAY_INTERFACE_VERSION",
   "STEAMPARENTALSETTINGS_INTERFACE_VERSION",
   "SteamMasterServerUpdater",
+  "STEAMTV_INTERFACE_V",
   "STEAMVIDEO_INTERFACE_V",
   "STEAMTIMELINE_INTERFACE_V"
 )

@@ -1,6 +1,6 @@
 # goldberg_emulator-0.2.5 — 인수인계 문서 (AGENTS.md)
 
-> 최종 갱신일: 2026-12-12. v1.0.15 — 도전과제·리더보드 $O(1)$ 해시 조회 및 `Settings` 맵 참조 반환으로 복사 병목 제거, TCP 오프셋 기반 비복사 언버퍼링·UDP 송신 버퍼 재사용으로 네트워크 할당/이동 병목 해소, `TriggerHapticPulse` 무한 재귀 및 전 인터페이스 널/음수 경계 방어를 완료했다.
+> 최종 갱신일: 2026-12-12. v1.0.16 — 전 텍스트 설정 파서 공백·`#` 주석·CRLF 정규화, 동초(same-second) 스크린샷 덮어쓰기 방지 및 `ScreenshotReady_t` 콜백 발행, 리눅스 `wrap.cpp` `HOME` 널 방어·`unlink`/`mkfifo` 소문자 경로 수정, `ColdClientLoader` 프로세스 대기·레지스트리 복원 강화, 인터페이스 추출 3종 도구 동기화 및 클린 빌드·도구 패키징 파이프라인 완성을 마쳤다.
 
 ## 0. 프로젝트 개요
 
@@ -24,6 +24,7 @@
 - 주요 출력 바이너리:
   - 일반 빌드 (`release/`): `steam_api.dll`, `steam_api64.dll`
   - 실험적 빌드 (`release/experimental/`): `steam_api.dll`, `steamclient.dll`, `steamnetworkingsockets.dll` (x86) / `steam_api64.dll`, `steamclient64.dll`, `steamnetworkingsockets64.dll` (x64)
+  - 유틸리티 도구 (`release/tools/`, `release/lobby_connect/`): `generate_interfaces_file.exe`, `generate_interfaces_file64.exe`, `find_interfaces.ps1`, `find_interfaces.sh`, `lobby_connect.exe`, `lobby_connect64.exe`
 
 ## 3. 설계 의도와 우회 사유 (Rationale)
 
@@ -40,8 +41,8 @@
   - `SteamCallResults::runCallResults()`에서 일반 브로드캐스트 콜백(`!keep_for_api_result`)과 이미 `GetAPICallResult`로 소비된 비동기 결과(`consumed`)까지 120초(`STEAM_CALLRESULT_TIMEOUT`) 동안 벡터에 잔류하던 메모리·선형 탐색 병목을 즉시 해제로 해결했다.
 - **업데이트 내성 강화 (`CMakeLists.txt`, `build_all_cmake.ps1`, `dll/settings_parser.cpp`, `dll/steam_client.cpp`):**
   - CMake 3.15+ / CMP0091(`CMAKE_MSVC_RUNTIME_LIBRARY`) 정적 런타임 설정으로 CMake 4.x 및 MSVC 업데이트 호환성을 확보했다.
-  - `build_all_cmake.ps1`에서 `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT` 동적 탐지, Visual Studio 업데이트로 구버전 `cl.exe` 경로가 사라진 스테일 CMake 캐시 자동 감지·재구성, 타겟 지정(`--target`) 빌드를 적용했다.
-  - 모든 단일값 설정 파일의 UTF-8 BOM 자동 제거, `consume_bom()` 3바이트 미만 파일 `clear()` 복구, `ISteamTV` 접두사 매칭, 최신 Steam 인터페이스(`SteamInput`, `SteamNetworkingSockets/Utils/Messages`, `SteamParties`, `SteamRemotePlay`, `SteamParentalSettings`, `SteamTimeline`) 추출 도구를 보강했다.
+  - `build_all_cmake.ps1`에서 `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT` 동적 탐지, Visual Studio 업데이트로 구버전 `cl.exe` 경로가 사라진 스테일 CMake 캐시 자동 감지·재구성, 유틸리티 도구(`generate_interfaces_file*`, `lobby_connect*`) 동시 빌드·스테이징, `-CleanBuildDirsAfter` 임시 폴더 자동 청소 및 SHA256 해시 출력을 적용했다.
+  - 모든 설정 파일(`DLC.txt`, `controller/*.txt`, `stats.txt`, `leaderboards.txt`, `app_paths.txt`, `depots.txt`, `subscribed_groups.txt`, `supported_languages.txt`, `custom_broadcasts.txt`)의 UTF-8 BOM 자동 제거, `#` 주석·빈 줄 무시 및 `=` 주변 공백 자동 트림(`clean_config_line`/`trim_ascii_whitespace`), `ISteamTV` 접두사 매칭, 최신 Steam 인터페이스(`SteamInput`, `SteamNetworkingSockets/SocketsSerialized/Utils/Messages`, `SteamGameCoordinator`, `SteamParties`, `SteamMatchGameSearch`, `SteamRemotePlay`, `SteamParentalSettings`, `SteamTV`, `SteamTimeline`) 3종 추출 도구(`generate_interfaces_file.cpp`, `find_interfaces.ps1`, `find_interfaces.sh`) 완전 동기화를 보강했다.
   - **최신 SDK(1.59~1.61+) Flat 초기화·Timeline 인터페이스 및 폴백 (`dll/dll.cpp`, `dll/steam_timeline.h`, `dll/steam_client.cpp`, `dll/flat.cpp`, `CMakeLists.txt`):** `SteamAPI_InitFlat`(래핑 크랙 DLL 폴백 포함), `SteamInternal_GameServer_Init_V2`, `ISteamTimeline`(`STEAMTIMELINE_INTERFACE_V001`~`V004` 및 전체 `SteamAPI_ISteamTimeline_*` Flat 심볼)을 구현하고 `create_client_interface`의 전용 서버 파이프(`server_steam_pipe`) 폴백 라우팅 및 전 `GetISteam*` `pchVersion` NULL 방어, `CMP0177` 정책 설정을 적용했다.
 - **오프라인 DRM 주의사항 (`README.md:59`):**
   - Goldberg 에뮬레이터는 SteamStub/Denuvo 등 암호화 DRM을 직접 해제하지 않으므로 필요 시 Steamless 등으로 언팩 후 적용한다.
@@ -51,14 +52,14 @@
 ## 4. 핵심 수정 파일 및 파이프라인
 
 - `dll/base.h`, `dll/base.cpp`, `dll/dll.cpp`, `dll/flat.cpp`, `dll/steam_timeline.h`: `ISteamTimeline`(`V001`~`V004`) 가상 테이블·Flat 내보내기 구현, `SteamCallResults` 브로드캐스트/소비 완료 항목 즉시 정리, `get_full_lib_path` 32768자 긴 경로 동적 버퍼 확장, `DllMain` 이중 역슬래시 수정 및 `GetModuleHandleW` 전환, `SteamAPI_RegisterCallback` 널 역참조 크래시 방어, `ManualDispatch` 초기화 락·종료 시 큐 초기화, `steam_interfaces.txt` UTF-8 BOM·인라인 `#` 주석 제거, `server_steam_pipe` 폴백, `SteamAPI_SteamTV_v001` 내보내기 복구
-- `dll/local_storage.h`, `dll/local_storage.cpp`, `dll/settings.h`, `dll/settings.cpp`, `dll/settings_parser.cpp`: `DLCs`/`mods` $O(1)$ 해시 인덱스 조회, `iterate_file` 폴더 캐시로 $O(N^2)$ 스캔 병목 제거, `consume_bom` 3바이트 미만 `clear()` 수정 및 단일값 파일 UTF-8 BOM 제거, `language.txt` sanitize 후 `supported_languages` 매칭, `STBIW_WINDOWS_UTF8`·`_wrename`·`load_image` 32비트 오버플로우 방어, `sanitize_file_name` `<`/`>`/`..` 방어, `settings.cpp` `tolower` UB 제거
+- `dll/local_storage.h`, `dll/local_storage.cpp`, `dll/settings.h`, `dll/settings.cpp`, `dll/settings_parser.cpp`, `dll/wrap.cpp`: `DLCs`/`mods` $O(1)$ 해시 인덱스 조회, `iterate_file` 폴더 캐시로 $O(N^2)$ 스캔 병목 제거, 전 `.txt` 설정 파서 공백 트림·`#` 주석·빈 줄·CRLF 정규화, `consume_bom` 3바이트 미만 `clear()` 수정 및 단일값 파일 UTF-8 BOM 제거, `sanitize_file_name` 선행 구분자·후행 `..` 경로 이탈 방어, 리눅스 `wrap.cpp` `HOME` 미설정 널 크래시 방어 및 `__wrap_unlink`/`__wrap_mkfifo` 소문자 변환 경로 적용
+- `dll/steam_gameserver.h`, `dll/steam_gameserver.cpp`, `dll/steam_utils.h`, `dll/steam_remote_storage.h`, `dll/steam_http.cpp`, `dll/steam_client.cpp`, `dll/steam_apps.cpp`, `dll/steam_screenshots.cpp`, `dll/steam_music.cpp`, `dll/steam_HTMLsurface.h`, `dll/steam_game_coordinator.h`: 동초 스크린샷 덮어쓰기 방지(핸들 접미사) 및 `ScreenshotReady_t` 콜백 발행, `GetImageRGBA` 음수·복사 크기 수정, `Steam_HTTP`/`Steam_Remote_Storage`/`Steam_Screenshots`/`Steam_Music`/`Steam_Game_Coordinator`/`Steam_Apps` `global_mutex` 및 입력 검증 보강, `~Steam_Client()` 스레드 안전 종료·`settings`/`local_storage` 누수 수정 및 `kill_background_thread` 리셋, `ISteamTV` 접두사 매칭
 - `dll/network.h`, `dll/network.cpp`: TCP 송수신 오프셋 커서(`recv_offset`, `send_offset`) 지연 압축으로 패킷당 `memmove` 제거, `udp_send_buffer` 재사용으로 힙 할당 제거, `create_announce` 빈 `conn.ids` 역참조 OOB 수정, `get_broadcast_info` 및 `resolve_ip`(`freeaddrinfo`) 메모리 누수 수정, `recv_tcp` 32MB 상한·EOF 처리, `sendToIPPort` 빈 `ids` 방어
 - `dll/appticket.h`, `dll/steam_user.h`, `dll/steam_user_stats.h`, `dll/steam_ugc.h`, `dll/steam_inventory.h`: 도전과제·리더보드 $O(1)$ 해시 인덱스 조회 및 `tolower` UB 제거, `GetUserStat`·`DownloadLeaderboardEntriesForUsers`·`GetDownloadedLeaderboardEntry`(`m_cDetails` 설정)·`UploadLeaderboardScore` 널/경계 방어, `ResetAllStats` 캐시 초기화·디스크 영구 저장, `Steam_UGC::set_details` 타이틀 버퍼 오버플로우 수정, `GetItemDefinitionProperty` 0크기 언더플로우 수정
 - `dll/steam_networking.h`, `dll/steam_networking_sockets.h`, `dll/steam_networking_messages.h`, `dll/steam_networking_utils.h`, `dll/steam_matchmaking.h`, `dll/steam_matchmaking_servers.cpp`, `dll/steam_friends.h`, `dll/steam_controller.h`: `TriggerHapticPulse(uint32, ...)` 무한 재귀 크래시 수정 및 `GetDigitalActionOrigins`/`GetAnalogActionOrigins` 널 방어, `GetFriendByIndex` 음수 인덱스 OOB 및 `SetRichPresence`·`GetFriendRichPresence`·`InviteUserToGame` 널 방어, `AddRequestLobbyList*Filter` 널 방어 및 `DeleteLobbyData` 대소문자 무시 삭제, `ReadP2PPacket`/`SendP2PPacket`/`RetrieveData*`/`CreateListenSocketIP`/`ConnectByIPAddress`/`ConnectP2P`/`GetHostedDedicatedServerAddress`/`ReceiveMessagesOnChannel` 널·0바이트 방어, 64비트 포인터 캐스트(`uintptr_t`) 정리
-- `dll/steam_gameserver.h`, `dll/steam_gameserver.cpp`, `dll/steam_utils.h`, `dll/steam_remote_storage.h`, `dll/steam_http.cpp`, `dll/steam_client.cpp`, `dll/steam_apps.cpp`, `dll/steam_screenshots.cpp`, `dll/steam_music.cpp`, `dll/steam_HTMLsurface.h`, `dll/steam_game_coordinator.h`: `GetImageRGBA` 음수·복사 크기 수정, `Steam_HTTP`/`Steam_Remote_Storage`/`Steam_Screenshots`/`Steam_Music`/`Steam_Game_Coordinator`/`Steam_Apps` `global_mutex` 및 입력 검증 보강, `~Steam_Client()` 스레드 안전 종료·`settings`/`local_storage` 누수 수정 및 `kill_background_thread` 리셋, `ISteamTV` 접두사 매칭
 - `overlay_experimental/steam_overlay.h`, `overlay_experimental/Renderer_Detector.cpp`, `overlay_experimental/windows/Windows_Hook.cpp`, `controller/gamepad.c`: `#else` 스텁 반환값 추가, `Direct3DCreate9(Ex)` 널·누수 및 `infinite_timeout` 수정, `Windows_Hook` `*entry.func_ptr` 널 검사 오타 및 RawInput 안전 처리
-- `steamclient.cpp`, `steamnetworkingsockets.cpp`, `lobby_connect.cpp`, `generate_interfaces_file.cpp`, `steamclient_loader/ColdClientLoader.cpp`: `GetModuleHandleA` 우선 확인, `steamnetworkingsockets` 널/누수 방어, `lobby_connect` EOF/널/`exe` 확장자 수정, `ColdClientLoader` 경로 길이 검증·레지스트리 조건부 복원
-- `scripts/generate_emu_config.py`, `scripts/find_interfaces.ps1`, `scripts/controller_config_generator/parse_controller_vdf.py`, `scripts/stats_schema_achievement_gen/achievements_gen.py`, `CMakeLists.txt`, `build_all_cmake.ps1`, `.gitignore`: Python UTF-8 인코딩 명시 및 JSON 예외 방어, `find_interfaces.ps1` 단일 읽기 최적화·최신 인터페이스 추가, CMake 3.15+/CMP0091·`CONFIGURE_DEPENDS`·MSVC `-debug:none` 분기, `build_all_cmake.ps1` 동적 탐지·타겟 지정 빌드, `.gitignore` 민감/임시 폴더(`login_temp/`, `*_output/`, `backup/`) 추가
+- `steamclient.cpp`, `steamnetworkingsockets.cpp`, `lobby_connect.cpp`, `generate_interfaces_file.cpp`, `steamclient_loader/ColdClientLoader.cpp`: `GetModuleHandleA` 우선 확인, `steamnetworkingsockets` 널/누수 방어, `lobby_connect` EOF/널/`exe` 확장자 수정, `generate_interfaces_file` 전체 최신 인터페이스 지원, `ColdClientLoader` `hProcess` 대기 전환·경로 길이 검증·`pid`/`ActiveUser` 포함 레지스트리 원상 복원
+- `scripts/generate_emu_config.py`, `scripts/find_interfaces.ps1`, `scripts/find_interfaces.sh`, `scripts/controller_config_generator/parse_controller_vdf.py`, `scripts/stats_schema_achievement_gen/achievements_gen.py`, `CMakeLists.txt`, `build_all_cmake.ps1`, `.gitignore`: 전 Python 스크립트 UTF-8 인코딩 명시 및 `KeyError`/JSON 예외 방어, `find_interfaces.ps1`/`find_interfaces.sh`/`generate_interfaces_file.cpp` 3종 추출기 완전 동기화, CMake 3.15+/CMP0091/CMP0177, `build_all_cmake.ps1` 동적 탐지·VS 업데이트 스테일 캐시 자동 복구·도구 패키징·SHA256 출력·`-CleanBuildDirsAfter` 지원, `.gitignore` 민감/임시 폴더 추가
 
 ## 5. 시도했다가 실패한 것들 및 주의사항 (Dead Ends)
 
@@ -72,12 +73,14 @@
   ```powershell
   powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1
   ```
-  - 기본 실행은 증분 병렬 빌드(`--parallel`, 타겟 지정), 클린 빌드가 필요하면 `-Clean`, 릴리즈 zip 아카이브(`Goldberg_Emulator_Preservation_Build.zip`)까지 생성하려면 `-Package` 스위치를 추가한다.
-  - `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT`로 CMake와 vcpkg를 자동 탐지하며, 필요 시 `-CMakeExe` / `-VcpkgToolchain`으로 직접 지정할 수 있다(`protobuf:x86-windows-static`, `protobuf:x64-windows-static` 필요).
+  - 기본 실행은 증분 병렬 빌드(`--parallel`, 타겟 지정), 클린 빌드가 필요하면 `-Clean`, 릴리즈 zip 아카이브(`Goldberg_Emulator_Preservation_Build.zip`, SHA256 체크섬 출력)까지 생성하려면 `-Package`, 빌드 완료 후 임시 `build_cmake_*` 디렉터리를 정리하려면 `-CleanBuildDirsAfter` 스위치를 추가한다.
+  - `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT`로 CMake와 vcpkg를 자동 탐지하며(Visual Studio 업데이트 후 구버전 컴파일러 캐시도 자동 감지·재구성), 필요 시 `-CMakeExe` / `-VcpkgToolchain`으로 직접 지정할 수 있다(`protobuf:x86-windows-static`, `protobuf:x64-windows-static` 필요).
   - CMake 기본 실험적 빌드(`EMU_EXPERIMENTAL_BUILD=ON`)는 `EMU_OVERLAY=OFF`로 빌드된다.
 - **출력 경로:**
-  - `release/` (`steam_api.dll`, `steam_api64.dll`)
+  - `release/` (`steam_api.dll`, `steam_api64.dll`, `Readme.txt`, `LICENSE`, 예제 설정 파일)
   - `release/experimental/` (`steam_api*.dll`, `steamclient*.dll`, `steamnetworkingsockets*.dll`)
+  - `release/tools/` (`generate_interfaces_file.exe`, `generate_interfaces_file64.exe`, `find_interfaces.ps1`, `find_interfaces.sh`, `Readme_generate_interfaces.txt`)
+  - `release/lobby_connect/` (`lobby_connect.exe`, `lobby_connect64.exe`, `Readme.txt`)
 
 ## 7. 다음 작업자에게
 

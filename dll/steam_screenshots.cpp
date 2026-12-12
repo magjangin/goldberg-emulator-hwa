@@ -40,6 +40,7 @@ ScreenshotHandle Steam_Screenshots::WriteScreenshot( void *pubRGB, uint32 cubRGB
         return INVALID_SCREENSHOT_HANDLE;
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    auto handle = create_screenshot_handle();
     char buff[128] = {};
     auto now = std::chrono::system_clock::now();
     time_t now_time = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
@@ -55,15 +56,21 @@ ScreenshotHandle Steam_Screenshots::WriteScreenshot( void *pubRGB, uint32 cubRGB
     else
         strftime(buff, sizeof(buff), "%a_%b_%d_%H_%M_%S_%Y", &tm_buf);
 #endif
-    std::string screenshot_name = buff;
-    screenshot_name += ".png";
+    std::string base_name = std::string(buff) + "_" + std::to_string(handle);
+    std::string screenshot_name = base_name + ".png";
 
     if (!local_storage->save_screenshot( screenshot_name, (uint8_t*)pubRGB, nWidth, nHeight, 3))
         return INVALID_SCREENSHOT_HANDLE;
 
-    auto handle = create_screenshot_handle();
     auto& infos = _screenshots[handle];
-    infos.screenshot_name = buff;
+    infos.screenshot_name = base_name;
+
+    if (callbacks) {
+        ScreenshotReady_t data = {};
+        data.m_hLocal = handle;
+        data.m_eResult = k_EResultOK;
+        callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+    }
 
     return handle;
 }
@@ -85,6 +92,7 @@ ScreenshotHandle Steam_Screenshots::AddScreenshotToLibrary( const char *pchFilen
     if (pixels.size() != size_t(nWidth) * size_t(nHeight))
         return INVALID_SCREENSHOT_HANDLE;
 
+    auto handle = create_screenshot_handle();
     char buff[128] = {};
     auto now = std::chrono::system_clock::now();
     time_t now_time = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
@@ -100,15 +108,21 @@ ScreenshotHandle Steam_Screenshots::AddScreenshotToLibrary( const char *pchFilen
     else
         strftime(buff, sizeof(buff), "%a_%b_%d_%H_%M_%S_%Y", &tm_buf);
 #endif
-    std::string screenshot_name = buff;
-    screenshot_name += ".png";
+    std::string base_name = std::string(buff) + "_" + std::to_string(handle);
+    std::string screenshot_name = base_name + ".png";
 
     if (!local_storage->save_screenshot(screenshot_name, (uint8_t*)pixels.data(), nWidth, nHeight, 4))
         return INVALID_SCREENSHOT_HANDLE;
 
-    auto handle = create_screenshot_handle();
     auto& infos = _screenshots[handle];
-    infos.screenshot_name = buff;
+    infos.screenshot_name = base_name;
+
+    if (callbacks) {
+        ScreenshotReady_t data = {};
+        data.m_hLocal = handle;
+        data.m_eResult = k_EResultOK;
+        callbacks->addCBResult(data.k_iCallback, &data, sizeof(data));
+    }
 
     return handle;
 }

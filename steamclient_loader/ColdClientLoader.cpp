@@ -125,17 +125,27 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	bool orig_steam = false;
 	bool has_orig_client = false;
 	bool has_orig_client64 = false;
+	bool has_orig_pid = false;
+	bool has_orig_user = false;
 	DWORD keyType = REG_SZ;
+	DWORD dwordType = REG_DWORD;
 	WCHAR OrgSteamCDir[MAX_PATH] = { 0 };
 	WCHAR OrgSteamCDir64[MAX_PATH] = { 0 };
+	DWORD OrgPid = 0;
+	DWORD OrgUser = 0;
 	DWORD Size1 = sizeof(OrgSteamCDir);
 	DWORD Size2 = sizeof(OrgSteamCDir64);
+	DWORD SizePid = sizeof(OrgPid);
+	DWORD SizeUser = sizeof(OrgUser);
 	if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, KEY_ALL_ACCESS, &Registrykey) == ERROR_SUCCESS)
 	{
 		orig_steam = true;
 		// Get original values to restore later.
 		has_orig_client = (RegQueryValueExW(Registrykey, L"SteamClientDll", 0, &keyType, (LPBYTE)& OrgSteamCDir, &Size1) == ERROR_SUCCESS);
 		has_orig_client64 = (RegQueryValueExW(Registrykey, L"SteamClientDll64", 0, &keyType, (LPBYTE)& OrgSteamCDir64, &Size2) == ERROR_SUCCESS);
+		has_orig_pid = (RegQueryValueExA(Registrykey, "pid", 0, &dwordType, (LPBYTE)& OrgPid, &SizePid) == ERROR_SUCCESS);
+		dwordType = REG_DWORD;
+		has_orig_user = (RegQueryValueExA(Registrykey, "ActiveUser", 0, &dwordType, (LPBYTE)& OrgUser, &SizeUser) == ERROR_SUCCESS);
 	} else {
 		if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", 0, 0, REG_OPTION_NON_VOLATILE,
 			KEY_ALL_ACCESS, NULL, &Registrykey, NULL) != ERROR_SUCCESS)
@@ -173,7 +183,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	RegCloseKey(Registrykey);
 
 	ResumeThread(processInfo.hThread);
-	WaitForSingleObject(processInfo.hThread, INFINITE);
+	WaitForSingleObject(processInfo.hProcess, INFINITE);
 	CloseHandle(processInfo.hProcess);
 	CloseHandle(processInfo.hThread);
 
@@ -186,6 +196,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 			if (has_orig_client64) {
 				RegSetValueExW(Registrykey, L"SteamClientDll64", NULL, REG_SZ, (LPBYTE)OrgSteamCDir64, Size2);
+			}
+			if (has_orig_pid) {
+				RegSetValueExA(Registrykey, "pid", NULL, REG_DWORD, (LPBYTE)&OrgPid, sizeof(DWORD));
+			}
+			if (has_orig_user) {
+				RegSetValueExA(Registrykey, "ActiveUser", NULL, REG_DWORD, (LPBYTE)&OrgUser, sizeof(DWORD));
 			}
 
 			// Close the HKEY Handle.

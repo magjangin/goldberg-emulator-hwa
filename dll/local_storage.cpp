@@ -477,6 +477,15 @@ static std::string sanitize_file_name(std::string name)
     while (name.find(std::string("..") + PATH_SEPARATOR) != std::string::npos) {
         name = replace_with(name, std::string("..") + PATH_SEPARATOR, "");
     }
+    while (name.find(std::string(PATH_SEPARATOR) + "..") != std::string::npos) {
+        name = replace_with(name, std::string(PATH_SEPARATOR) + "..", "");
+    }
+    while (!name.empty() && name[0] == PATH_SEPARATOR[0]) {
+        name.erase(0, 1);
+    }
+    if (name == "..") {
+        name = "_";
+    }
 
     return name;
 }
