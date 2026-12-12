@@ -271,6 +271,7 @@ Steam_Networking(class Settings *settings, class Networking *network, class Stea
 bool SendP2PPacket( CSteamID steamIDRemote, const void *pubData, uint32 cubData, EP2PSend eP2PSendType, int nChannel)
 {
     PRINT_DEBUG("Steam_Networking::SendP2PPacket len %u sendtype: %u channel: %u to: %llu\n", cubData, eP2PSendType, nChannel, steamIDRemote.ConvertToUint64());
+    if (cubData > 0 && !pubData) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     bool reliable = false;
     if (eP2PSendType == k_EP2PSendReliable || eP2PSendType == k_EP2PSendReliableWithBuffering) reliable = true;
@@ -353,15 +354,21 @@ bool ReadP2PPacket( void *pubDest, uint32 cubDest, uint32 *pcubMsgSize, CSteamID
         if (connection_exists((uint64)msg->source_id()) && msg->network().channel() == nChannel && msg->network().processed()) {
             uint32 msg_size = msg->network().data().size();
             if (msg_size > cubDest) msg_size = cubDest;
+            if (msg_size > 0 && !pubDest) return false;
             if (pcubMsgSize) *pcubMsgSize = msg_size;
-            memcpy(pubDest, msg->network().data().data(), msg_size);
+            if (msg_size > 0) {
+                memcpy(pubDest, msg->network().data().data(), msg_size);
+            }
 
 #ifndef EMU_RELEASE_BUILD
-            for (int i = 0; i < msg_size; ++i) {
-                PRINT_DEBUG("%02hhX", ((char*)pubDest)[i]);
-            }PRINT_DEBUG("\n");
+            if (pubDest) {
+                for (uint32 i = 0; i < msg_size; ++i) {
+                    PRINT_DEBUG("%02hhX", ((char*)pubDest)[i]);
+                }
+                PRINT_DEBUG("\n");
+            }
 #endif
-            *psteamIDRemote = CSteamID((uint64)msg->source_id());
+            if (psteamIDRemote) *psteamIDRemote = CSteamID((uint64)msg->source_id());
             PRINT_DEBUG("Steam_Networking::ReadP2PPacket len %u channel: %u from: %llu\n", msg_size, nChannel, msg->source_id());
             msg = messages.erase(msg);
             return true;
@@ -618,6 +625,7 @@ bool DestroyListenSocket( SNetListenSocket_t hSocket, bool bNotifyRemoteEnd )
 bool SendDataOnSocket( SNetSocket_t hSocket, void *pubData, uint32 cubData, bool bReliable )
 {
     PRINT_DEBUG("Steam_Networking::SendDataOnSocket\n");
+    if (cubData > 0 && !pubData) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     struct steam_connection_socket *socket = get_connection_socket(hSocket);
     if (!socket || socket->status != SOCKET_CONNECTED) return false;
@@ -667,8 +675,11 @@ bool RetrieveDataFromSocket( SNetSocket_t hSocket, void *pubDest, uint32 cubDest
     if (msg != std::end(socket->data_packets)) {
         uint32 msg_size = msg->data().size();
         if (msg_size > cubDest) msg_size = cubDest;
+        if (msg_size > 0 && !pubDest) return false;
         if (pcubMsgSize) *pcubMsgSize = msg_size;
-        memcpy(pubDest, msg->data().data(), msg_size);
+        if (msg_size > 0) {
+            memcpy(pubDest, msg->data().data(), msg_size);
+        }
         msg = socket->data_packets.erase(msg);
         return true;
     }
@@ -717,9 +728,12 @@ bool RetrieveData( SNetListenSocket_t hListenSocket, void *pubDest, uint32 cubDe
             if (msg != std::end(socket.data_packets)) {
                 uint32 msg_size = msg->data().size();
                 if (msg_size > cubDest) msg_size = cubDest;
+                if (msg_size > 0 && !pubDest) return false;
                 if (pcubMsgSize) *pcubMsgSize = msg_size;
                 if (phSocket) *phSocket = socket.id;
-                memcpy(pubDest, msg->data().data(), msg_size);
+                if (msg_size > 0) {
+                    memcpy(pubDest, msg->data().data(), msg_size);
+                }
                 msg = socket.data_packets.erase(msg);
                 return true;
             }

@@ -170,6 +170,7 @@ std::map<CSteamID, Steam_Message_Connection>::iterator find_or_create_message_co
 EResult SendMessageToUser( const SteamNetworkingIdentity &identityRemote, const void *pubData, uint32 cubData, int nSendFlags, int nRemoteChannel )
 {
     PRINT_DEBUG("Steam_Networking_Messages::SendMessageToUser\n");
+    if (cubData > 0 && !pubData) return k_EResultInvalidParam;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     const SteamNetworkingIPAddr *ip = identityRemote.GetIPAddr();
     bool reliable = false;
@@ -230,6 +231,7 @@ static void delete_steam_message(SteamNetworkingMessage_t *pMsg)
 int ReceiveMessagesOnChannel( int nLocalChannel, SteamNetworkingMessage_t **ppOutMessages, int nMaxMessages )
 {
     PRINT_DEBUG("Steam_Networking_Messages::ReceiveMessagesOnChannel\n");
+    if (!ppOutMessages || nMaxMessages <= 0) return 0;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     int message_counter = 0;
 
@@ -238,10 +240,12 @@ int ReceiveMessagesOnChannel( int nLocalChannel, SteamNetworkingMessage_t **ppOu
         if (chan != conn.second.data.end()) {
             while (!chan->second.empty() && message_counter < nMaxMessages) {
                 SteamNetworkingMessage_t *pMsg = new SteamNetworkingMessage_t(); //TODO size is wrong
-                unsigned long size = chan->second.front().size();
-                pMsg->m_pData = malloc(size);
+                unsigned long size = static_cast<unsigned long>(chan->second.front().size());
+                pMsg->m_pData = size > 0 ? malloc(size) : nullptr;
                 pMsg->m_cbSize = size;
-                memcpy(pMsg->m_pData, chan->second.front().data(), size);
+                if (size > 0 && pMsg->m_pData) {
+                    memcpy(pMsg->m_pData, chan->second.front().data(), size);
+                }
                 pMsg->m_conn = conn.second.id;
                 pMsg->m_identityPeer = conn.second.remote_identity;
                 pMsg->m_nConnUserData = -1;

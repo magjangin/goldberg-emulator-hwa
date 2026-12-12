@@ -635,8 +635,10 @@ int GetDigitalActionOrigins( ControllerHandle_t controllerHandle, ControllerActi
     PRINT_DEBUG("Steam_Controller::GetDigitalActionOrigins\n");
     EInputActionOrigin origins[STEAM_CONTROLLER_MAX_ORIGINS];
     int ret = GetDigitalActionOrigins(controllerHandle, actionSetHandle, digitalActionHandle, origins );
-    for (int i = 0; i < ret; ++i) {
-        originsOut[i] = (EControllerActionOrigin)(origins[i] - (k_EInputActionOrigin_XBox360_A - k_EControllerActionOrigin_XBox360_A));
+    if (originsOut) {
+        for (int i = 0; i < ret; ++i) {
+            originsOut[i] = (EControllerActionOrigin)(origins[i] - (k_EInputActionOrigin_XBox360_A - k_EControllerActionOrigin_XBox360_A));
+        }
     }
 
     return ret;
@@ -645,6 +647,7 @@ int GetDigitalActionOrigins( ControllerHandle_t controllerHandle, ControllerActi
 int GetDigitalActionOrigins( InputHandle_t inputHandle, InputActionSetHandle_t actionSetHandle, InputDigitalActionHandle_t digitalActionHandle, EInputActionOrigin *originsOut )
 {
     PRINT_DEBUG("Steam_Controller::GetDigitalActionOrigins steaminput\n");
+    if (!originsOut) return 0;
     auto controller = controllers.find(inputHandle);
     if (controller == controllers.end()) return 0;
 
@@ -829,8 +832,10 @@ int GetAnalogActionOrigins( ControllerHandle_t controllerHandle, ControllerActio
     PRINT_DEBUG("Steam_Controller::GetAnalogActionOrigins\n");
     EInputActionOrigin origins[STEAM_CONTROLLER_MAX_ORIGINS];
     int ret = GetAnalogActionOrigins(controllerHandle, actionSetHandle, analogActionHandle, origins );
-    for (int i = 0; i < ret; ++i) {
-        originsOut[i] = (EControllerActionOrigin)(origins[i] - (k_EInputActionOrigin_XBox360_A - k_EControllerActionOrigin_XBox360_A));
+    if (originsOut) {
+        for (int i = 0; i < ret; ++i) {
+            originsOut[i] = (EControllerActionOrigin)(origins[i] - (k_EInputActionOrigin_XBox360_A - k_EControllerActionOrigin_XBox360_A));
+        }
     }
 
     return ret;
@@ -839,6 +844,7 @@ int GetAnalogActionOrigins( ControllerHandle_t controllerHandle, ControllerActio
 int GetAnalogActionOrigins( InputHandle_t inputHandle, InputActionSetHandle_t actionSetHandle, InputAnalogActionHandle_t analogActionHandle, EInputActionOrigin *originsOut )
 {
     PRINT_DEBUG("Steam_Controller::GetAnalogActionOrigins steaminput\n");
+    if (!originsOut) return 0;
     auto controller = controllers.find(inputHandle);
     if (controller == controllers.end()) return 0;
 
@@ -903,7 +909,7 @@ void Legacy_TriggerHapticPulse( InputHandle_t inputHandle, ESteamControllerPad e
 void TriggerHapticPulse( uint32 unControllerIndex, ESteamControllerPad eTargetPad, unsigned short usDurationMicroSec )
 {
     PRINT_DEBUG("Steam_Controller::TriggerHapticPulse old\n");
-    TriggerHapticPulse(unControllerIndex, eTargetPad, usDurationMicroSec );
+    TriggerHapticPulse(static_cast<ControllerHandle_t>(unControllerIndex), eTargetPad, usDurationMicroSec );
 }
 
 // Trigger a pulse with a duty cycle of usDurationMicroSec / usOffMicroSec, unRepeat times.

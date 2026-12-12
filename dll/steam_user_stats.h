@@ -19,6 +19,7 @@
 #define __INCLUDED_STEAM_USER_STATS_H__
 
 #include "base.h"
+#include <unordered_map>
 #include "../overlay_experimental/steam_overlay.h"
 
 struct Steam_Leaderboard_Score {
@@ -81,8 +82,10 @@ private:
     class Steam_Overlay* overlay;
 
     std::vector<struct Steam_Leaderboard> leaderboards;
+    std::unordered_map<std::string, unsigned int> leaderboard_index_by_name;
 
     nlohmann::json defined_achievements;
+    std::unordered_map<std::string, size_t> achievement_index_by_name;
     nlohmann::json user_achievements;
     std::vector<std::string> sorted_achievement_names;
     std::map<std::string, int32> stats_cache_int;
@@ -90,24 +93,31 @@ private:
 
     std::map<std::string, std::vector<achievement_trigger>> achievement_stat_trigger;
 
-unsigned int find_leaderboard(std::string name)
+unsigned int find_leaderboard(const std::string &name)
 {
-    unsigned index = 1;
-    for (auto &leaderboard : leaderboards) {
-        if (leaderboard.name == name) return index;
-        ++index;
+    auto it = leaderboard_index_by_name.find(name);
+    if (it != leaderboard_index_by_name.end()) {
+        return it->second;
     }
 
     return 0;
 }
 
-nlohmann::detail::iter_impl<nlohmann::json> defined_achievements_find(std::string key)
+nlohmann::detail::iter_impl<nlohmann::json> defined_achievements_find(const std::string &key)
 {
-    return std::find_if(defined_achievements.begin(), defined_achievements.end(), [key](nlohmann::json& item) {
-            std::string name = static_cast<std::string const&>(item["name"]);
+    if (defined_achievements.is_array()) {
+        auto found = achievement_index_by_name.find(ascii_to_lowercase(key));
+        if (found != achievement_index_by_name.end() && found->second < defined_achievements.size()) {
+            return defined_achievements.begin() + static_cast<std::ptrdiff_t>(found->second);
+        }
+        return defined_achievements.end();
+    }
+
+    return std::find_if(defined_achievements.begin(), defined_achievements.end(), [&key](nlohmann::json& item) {
+            std::string name = item.value("name", std::string());
             return key.size() == name.size() && std::equal(name.begin(), name.end(), key.begin(),
-                                                            [](char a, char b) {
-                                                                return tolower(a) == tolower(b);
+                                                            [](unsigned char a, unsigned char b) {
+                                                                return std::tolower(a) == std::tolower(b);
                                                             });
         });
 }
@@ -241,9 +251,16 @@ Steam_User_Stats(Settings *settings, Local_Storage *local_storage, class SteamCa
         }
     }
 
+    size_t ach_idx = 0;
     for (auto & it : defined_achievements) {
         try {
             std::string name = static_cast<std::string const&>(it["name"]);
+            if (defined_achievements.is_array()) {
+                std::string lower_name = ascii_to_lowercase(name);
+                if (achievement_index_by_name.find(lower_name) == achievement_index_by_name.end()) {
+                    achievement_index_by_name[lower_name] = ach_idx;
+                }
+            }
             sorted_achievement_names.push_back(name);
             if (user_achievements.find(name) == user_achievements.end()) {
                 user_achievements[name]["earned"] = false;
@@ -265,6 +282,7 @@ Steam_User_Stats(Settings *settings, Local_Storage *local_storage, class SteamCa
 
         it["displayName"] = get_value_for_language(it, "displayName", settings->get_language());
         it["description"] = get_value_for_language(it, "description", settings->get_language());
+        ++ach_idx;
     }
 
     //TODO: not sure if the sort is actually case insensitive, ach names seem to be treated by steam as case insensitive so I assume they are.
@@ -299,7 +317,7 @@ bool GetStat( const char *pchName, int32 *pData )
     std::string stat_name = ascii_to_lowercase(pchName);
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    auto stats_config = settings->getStats();
+    const auto &stats_config = settings->getStats();
     auto stats_data = stats_config.find(stat_name);
     if (stats_data != stats_config.end()) {
         if (stats_data->second.type != Stat_Type::STAT_TYPE_INT) return false;
@@ -335,7 +353,7 @@ bool GetStat( const char *pchName, float *pData )
     std::string stat_name = ascii_to_lowercase(pchName);
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    auto stats_config = settings->getStats();
+    const auto &stats_config = settings->getStats();
     auto stats_data = stats_config.find(stat_name);
     if (stats_data != stats_config.end()) {
         if (stats_data->second.type == Stat_Type::STAT_TYPE_INT) return false;
@@ -740,12 +758,12 @@ SteamAPICall_t RequestUserStats( CSteamID steamIDUser )
 bool GetUserStat( CSteamID steamIDUser, const char *pchName, int32 *pData )
 {
     PRINT_DEBUG("GetUserStat %s %llu\n", pchName, steamIDUser.ConvertToUint64());
-    if (pchName == nullptr) return false;
+    if (pchName == nullptr || pData == nullptr) return false;
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     if (steamIDUser == settings->get_local_steam_id()) {
-        GetStat(pchName, pData);
+        return GetStat(pchName, pData);
     } else {
         *pData = 0;
     }
@@ -756,12 +774,12 @@ bool GetUserStat( CSteamID steamIDUser, const char *pchName, int32 *pData )
 bool GetUserStat( CSteamID steamIDUser, const char *pchName, float *pData )
 {
     PRINT_DEBUG("GetUserStat %s %llu\n", pchName, steamIDUser.ConvertToUint64());
-    if (pchName == nullptr) return false;
+    if (pchName == nullptr || pData == nullptr) return false;
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     if (steamIDUser == settings->get_local_steam_id()) {
-        GetStat(pchName, pData);
+        return GetStat(pchName, pData);
     } else {
         *pData = 0;
     }
@@ -801,12 +819,14 @@ bool ResetAllStats( bool bAchievementsToo )
 {
     PRINT_DEBUG("ResetAllStats\n");
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    //TODO
+    stats_cache_int.clear();
+    stats_cache_float.clear();
     if (bAchievementsToo) {
         std::for_each(user_achievements.begin(), user_achievements.end(), [](nlohmann::json& v) {
             v["earned"] = false;
             v["earned_time"] = 0;
         });
+        save_achievements();
     }
 
     return true;
@@ -844,7 +864,8 @@ SteamAPICall_t FindOrCreateLeaderboard( const char *pchLeaderboardName, ELeaderb
         }
 
         leaderboards.push_back(leaderboard);
-        leader = leaderboards.size();
+        leader = static_cast<unsigned int>(leaderboards.size());
+        leaderboard_index_by_name[leaderboard.name] = leader;
     }
 
     LeaderboardFindResult_t data;
@@ -868,10 +889,10 @@ SteamAPICall_t FindLeaderboard( const char *pchLeaderboardName )
         return callback_results->addCallResult(data.k_iCallback, &data, sizeof(data));
     }
 
-    auto settings_Leaderboards = settings->getLeaderboards();
-    if (settings_Leaderboards.count(pchLeaderboardName)) {
-        auto config = settings_Leaderboards[pchLeaderboardName];
-        return FindOrCreateLeaderboard(pchLeaderboardName, config.sort_method, config.display_type);
+    const auto &settings_Leaderboards = settings->getLeaderboards();
+    auto lb_it = settings_Leaderboards.find(pchLeaderboardName);
+    if (lb_it != settings_Leaderboards.end()) {
+        return FindOrCreateLeaderboard(pchLeaderboardName, lb_it->second.sort_method, lb_it->second.display_type);
     } else if (settings->createUnknownLeaderboards()) {
         return FindOrCreateLeaderboard(pchLeaderboardName, k_ELeaderboardSortMethodDescending, k_ELeaderboardDisplayTypeNumeric);
     } else {
@@ -952,14 +973,16 @@ STEAM_METHOD_DESC(Downloads leaderboard entries for an arbitrary set of users - 
 SteamAPICall_t DownloadLeaderboardEntriesForUsers( SteamLeaderboard_t hSteamLeaderboard,
                                                             STEAM_ARRAY_COUNT_D(cUsers, Array of users to retrieve) CSteamID *prgUsers, int cUsers )
 {
-    PRINT_DEBUG("DownloadLeaderboardEntriesForUsers %i %llu\n", cUsers, cUsers > 0 ? prgUsers[0].ConvertToUint64() : 0);
+    PRINT_DEBUG("DownloadLeaderboardEntriesForUsers %i %llu\n", cUsers, (cUsers > 0 && prgUsers) ? prgUsers[0].ConvertToUint64() : 0);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (hSteamLeaderboard > leaderboards.size() || hSteamLeaderboard <= 0) return k_uAPICallInvalid; //might return callresult even if hSteamLeaderboard is invalid
+    if (cUsers < 0 || (cUsers > 0 && !prgUsers)) return k_uAPICallInvalid;
 
     bool get_for_current_id = false;
     for (int i = 0; i < cUsers; ++i) {
         if (prgUsers[i] == settings->get_local_steam_id()) {
             get_for_current_id = true;
+            break;
         }
     }
 
@@ -988,17 +1011,23 @@ SteamAPICall_t DownloadLeaderboardEntriesForUsers( SteamLeaderboard_t hSteamLead
 bool GetDownloadedLeaderboardEntry( SteamLeaderboardEntries_t hSteamLeaderboardEntries, int index, LeaderboardEntry_t *pLeaderboardEntry, int32 *pDetails, int cDetailsMax )
 {
     PRINT_DEBUG("GetDownloadedLeaderboardEntry\n");
+    if (!pLeaderboardEntry || index != 0) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (hSteamLeaderboardEntries > leaderboards.size() || hSteamLeaderboardEntries <= 0) return false;
-    if (index > 0) return false;
 
+    const auto &self_score = leaderboards[hSteamLeaderboardEntries - 1].self_score;
     LeaderboardEntry_t entry = {};
-    entry.m_steamIDUser = leaderboards[hSteamLeaderboardEntries - 1].self_score.steam_id;
+    entry.m_steamIDUser = self_score.steam_id;
     entry.m_nGlobalRank = 1;
-    entry.m_nScore = leaderboards[hSteamLeaderboardEntries - 1].self_score.score;
-    for (int i = 0; i < leaderboards[hSteamLeaderboardEntries - 1].self_score.score_details.size() && i < cDetailsMax; ++i) {
-        pDetails[i] = leaderboards[hSteamLeaderboardEntries - 1].self_score.score_details[i];
+    entry.m_nScore = self_score.score;
+    int copied_details = 0;
+    if (pDetails && cDetailsMax > 0) {
+        for (size_t i = 0; i < self_score.score_details.size() && static_cast<int>(i) < cDetailsMax; ++i) {
+            pDetails[i] = self_score.score_details[i];
+            ++copied_details;
+        }
     }
+    entry.m_cDetails = copied_details;
 
     *pLeaderboardEntry = entry;
     return true;
@@ -1015,6 +1044,7 @@ SteamAPICall_t UploadLeaderboardScore( SteamLeaderboard_t hSteamLeaderboard, ELe
     PRINT_DEBUG("UploadLeaderboardScore %i\n", nScore);
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     if (hSteamLeaderboard > leaderboards.size() || hSteamLeaderboard <= 0) return k_uAPICallInvalid; //TODO: might return callresult even if hSteamLeaderboard is invalid
+    if (cScoreDetailsCount < 0 || (cScoreDetailsCount > 0 && !pScoreDetails)) return k_uAPICallInvalid;
 
     Steam_Leaderboard_Score score;
     score.score = nScore;

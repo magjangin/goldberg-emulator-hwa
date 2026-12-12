@@ -417,18 +417,31 @@ unsigned int receive_buffer_amount(sock_t sock)
 
 static void send_tcp_pending(struct TCP_Socket &socket)
 {
-    size_t buf_size = socket.send_buffer.size();
-    if (buf_size == 0) return;
+    if (socket.send_offset >= socket.send_buffer.size()) {
+        socket.send_buffer.clear();
+        socket.send_offset = 0;
+        return;
+    }
 
-    int len = send(socket.sock, socket.send_buffer.data(), static_cast<int>(buf_size), MSG_NOSIGNAL);
+    size_t pending = socket.send_buffer.size() - socket.send_offset;
+    int chunk = static_cast<int>((std::min)(pending, static_cast<size_t>(INT_MAX)));
+    int len = send(socket.sock, socket.send_buffer.data() + socket.send_offset, chunk, MSG_NOSIGNAL);
     if (len <= 0) return;
 
-    socket.send_buffer.erase(socket.send_buffer.begin(), socket.send_buffer.begin() + len);
+    socket.send_offset += static_cast<size_t>(len);
+    if (socket.send_offset >= socket.send_buffer.size()) {
+        socket.send_buffer.clear();
+        socket.send_offset = 0;
+    } else if (socket.send_offset >= 65536u && socket.send_offset * 2 >= socket.send_buffer.size()) {
+        socket.send_buffer.erase(socket.send_buffer.begin(), socket.send_buffer.begin() + socket.send_offset);
+        socket.send_offset = 0;
+    }
 }
 
 static void send_buffer_tcp(struct TCP_Socket &socket, Common_Message *msg)
 {
-    uint32 size = msg->ByteSizeLong(), old_size = socket.send_buffer.size();
+    uint32 size = static_cast<uint32>(msg->ByteSizeLong());
+    size_t old_size = socket.send_buffer.size();
     socket.send_buffer.resize(old_size + sizeof(uint32) + size);
     memcpy(&(socket.send_buffer[old_size]), &size, sizeof(size));
     msg->SerializeToArray(&(socket.send_buffer[old_size + sizeof(uint32)]), size);
@@ -439,15 +452,17 @@ static void send_buffer_tcp(struct TCP_Socket &socket, Common_Message *msg)
 static unsigned long peek_buffer_tcp(struct TCP_Socket &socket)
 {
     uint32 length = 0;
-    if (socket.recv_buffer.size() < sizeof(length)) return 0;
+    if (socket.recv_offset >= socket.recv_buffer.size()) return 0;
+    size_t avail = socket.recv_buffer.size() - socket.recv_offset;
+    if (avail < sizeof(length)) return 0;
 
-    memcpy(&length, socket.recv_buffer.data(), sizeof(length));
+    memcpy(&length, socket.recv_buffer.data() + socket.recv_offset, sizeof(length));
     // Guard against malformed oversized frames or size_t addition overflow.
     if (length == 0 || length > (16u * 1024u * 1024u)) {
         kill_tcp_socket(socket);
         return 0;
     }
-    if (sizeof(length) + static_cast<size_t>(length) > socket.recv_buffer.size()) return 0;
+    if (sizeof(length) + static_cast<size_t>(length) > avail) return 0;
 
     return length;
 }
@@ -459,11 +474,18 @@ static bool unbuffer_tcp(struct TCP_Socket &socket, Common_Message *msg)
         return false;
     }
 
-    if (msg->ParseFromArray(&(socket.recv_buffer[sizeof(uint32)]), l)) {
-        socket.recv_buffer.erase(socket.recv_buffer.begin(), socket.recv_buffer.begin() + sizeof(l) + l);
+    if (msg->ParseFromArray(socket.recv_buffer.data() + socket.recv_offset + sizeof(uint32), l)) {
+        socket.recv_offset += sizeof(l) + l;
+        if (socket.recv_offset >= socket.recv_buffer.size()) {
+            socket.recv_buffer.clear();
+            socket.recv_offset = 0;
+        } else if (socket.recv_offset >= 65536u && socket.recv_offset * 2 >= socket.recv_buffer.size()) {
+            socket.recv_buffer.erase(socket.recv_buffer.begin(), socket.recv_buffer.begin() + socket.recv_offset);
+            socket.recv_offset = 0;
+        }
         return true;
     } else {
-        PRINT_DEBUG("BAD TCP DATA %lu %zu %zu %hhu\n", l, socket.recv_buffer.size(), sizeof(uint32), *((char *)&(socket.recv_buffer[sizeof(uint32)])));
+        PRINT_DEBUG("BAD TCP DATA %lu %zu %zu %hhu\n", l, socket.recv_buffer.size() - socket.recv_offset, sizeof(uint32), *(socket.recv_buffer.data() + socket.recv_offset + sizeof(uint32)));
         kill_tcp_socket(socket);
     }
 
@@ -476,6 +498,10 @@ static bool recv_tcp(struct TCP_Socket &socket)
         unsigned int size = receive_buffer_amount(socket.sock);
         if (size > 0) {
             constexpr size_t MAX_TCP_RECV_BUFFER = 32u * 1024u * 1024u;
+            if (socket.recv_offset > 0 && socket.recv_buffer.size() + size > MAX_TCP_RECV_BUFFER) {
+                socket.recv_buffer.erase(socket.recv_buffer.begin(), socket.recv_buffer.begin() + socket.recv_offset);
+                socket.recv_offset = 0;
+            }
             size_t old_size = socket.recv_buffer.size();
             if (old_size >= MAX_TCP_RECV_BUFFER || size > MAX_TCP_RECV_BUFFER - old_size) {
                 kill_tcp_socket(socket);
@@ -714,13 +740,12 @@ bool Networking::handle_announce(Common_Message *msg, IP_PORT ip_port)
             Common_Message msg_ = create_announce(true);
 
             size_t size = msg_.ByteSizeLong();
-            char *buffer = new char[size];
-            msg_.SerializeToArray(buffer, size);
+            udp_send_buffer.resize(size);
+            msg_.SerializeToArray(udp_send_buffer.data(), static_cast<int>(size));
             IP_PORT ipp;
             ipp.ip = msg->announce().peers(i).ip();
             ipp.port = htons(msg->announce().peers(i).udp_port());
-            send_packet_to(udp_socket, ipp, buffer, size);
-            delete[] buffer;
+            send_packet_to(udp_socket, ipp, udp_send_buffer.data(), size);
         }
     }
 
@@ -729,19 +754,17 @@ bool Networking::handle_announce(Common_Message *msg, IP_PORT ip_port)
     if (msg->announce().type() == Announce::PING) {
         Common_Message msg = create_announce(false);
         size_t size = msg.ByteSizeLong(); 
-        char *buffer = new char[size];
-        msg.SerializeToArray(buffer, size);
-        send_packet_to(udp_socket, ip_port, buffer, size);
-        delete[] buffer;
+        udp_send_buffer.resize(size);
+        msg.SerializeToArray(udp_send_buffer.data(), static_cast<int>(size));
+        send_packet_to(udp_socket, ip_port, udp_send_buffer.data(), size);
 
         //send ping packet if not pinged
         if (!conn->udp_pinged) {
             Common_Message msg = create_announce(true);
             size_t size = msg.ByteSizeLong(); 
-            char *buffer = new char[size];
-            msg.SerializeToArray(buffer, size);
-            send_packet_to(udp_socket, ip_port, buffer, size);
-            delete[] buffer;
+            udp_send_buffer.resize(size);
+            msg.SerializeToArray(udp_send_buffer.data(), static_cast<int>(size));
+            send_packet_to(udp_socket, ip_port, udp_send_buffer.data(), size);
         }
     } else if (msg->announce().type() == Announce::PONG) {
         conn->udp_ip_port = ip_port;
@@ -895,6 +918,7 @@ Common_Message Networking::create_announce(bool request)
     } else {
         announce->set_type(Announce::PONG);
         for (auto &conn: connections) {
+            if (conn.ids.empty()) continue;
             PRINT_DEBUG("Connection %u %llu %lu\n", conn.udp_pinged, conn.ids[0].ConvertToUint64(), conn.appid);
             if (conn.udp_pinged) {
                 Announce_Other_Peers *peer = announce->add_peers();
@@ -911,23 +935,25 @@ Common_Message Networking::create_announce(bool request)
     for (auto &id : ids) announce->add_ids(id.ConvertToUint64());
     Common_Message msg;
     msg.set_allocated_announce(announce);
-    msg.set_source_id(ids[0].ConvertToUint64());
+    if (!ids.empty()) {
+        msg.set_source_id(ids[0].ConvertToUint64());
+    }
     return msg;
 }
 
 void Networking::send_announce_broadcasts()
 {
+    if (ids.empty()) return;
     Common_Message msg = create_announce(true);
 
     size_t size = msg.ByteSizeLong(); 
-    char *buffer = new char[size];
-    msg.SerializeToArray(buffer, size);
-    send_broadcasts(udp_socket, htons(DEFAULT_PORT), buffer, size, &this->custom_broadcasts);
+    udp_send_buffer.resize(size);
+    msg.SerializeToArray(udp_send_buffer.data(), static_cast<int>(size));
+    send_broadcasts(udp_socket, htons(DEFAULT_PORT), udp_send_buffer.data(), size, &this->custom_broadcasts);
     if (udp_port != DEFAULT_PORT) {
-        send_broadcasts(udp_socket, htons(udp_port), buffer, size, &this->custom_broadcasts);
+        send_broadcasts(udp_socket, htons(udp_port), udp_send_buffer.data(), size, &this->custom_broadcasts);
     }
 
-    delete[] buffer;
     last_broadcast = std::chrono::high_resolution_clock::now();
     PRINT_DEBUG("Networking:: sent broadcasts\n");
 }
@@ -1231,10 +1257,9 @@ bool Networking::sendTo(Common_Message *msg, bool reliable, Connection *conn)
                 ret = true;
             }
         } else {
-            char *buffer = new char[size];
-            msg->SerializeToArray(buffer, size);
-            send_packet_to(udp_socket, conn->udp_ip_port, buffer, size);
-            delete[] buffer;
+            udp_send_buffer.resize(size);
+            msg->SerializeToArray(udp_send_buffer.data(), static_cast<int>(size));
+            send_packet_to(udp_socket, conn->udp_ip_port, udp_send_buffer.data(), size);
             ret = true;
         }
     }

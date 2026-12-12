@@ -243,7 +243,9 @@ CSteamID GetFriendByIndex( int iFriend, int iFriendFlags )
     PRINT_DEBUG("Steam_Friends::GetFriendByIndex\n");
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     CSteamID id = k_steamIDNil;
-    if (ok_friend_flags(iFriendFlags)) if (iFriend < friends.size()) id = CSteamID((uint64)friends[iFriend].id());
+    if (ok_friend_flags(iFriendFlags) && iFriend >= 0 && static_cast<size_t>(iFriend) < friends.size()) {
+        id = CSteamID((uint64)friends[iFriend].id());
+    }
     
     return id;
 }
@@ -721,9 +723,10 @@ EUserRestriction GetUserRestrictions_old()
 // and GetFriendRichPresenceKeyByIndex() (typically only used for debugging)
 bool SetRichPresence( const char *pchKey, const char *pchValue )
 {
-    PRINT_DEBUG("Steam_Friends::SetRichPresence %s %s\n", pchKey, pchValue ? pchValue : "NULL");
+    PRINT_DEBUG("Steam_Friends::SetRichPresence %s %s\n", pchKey ? pchKey : "NULL", pchValue ? pchValue : "NULL");
+    if (!pchKey || pchKey[0] == '\0') return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
-    if (pchValue) {
+    if (pchValue && pchValue[0] != '\0') {
         auto prev_value = (*us.mutable_rich_presence()).find(pchKey);
         if (prev_value == (*us.mutable_rich_presence()).end() || prev_value->second != pchValue) {
             (*us.mutable_rich_presence())[pchKey] = pchValue;
@@ -751,7 +754,8 @@ void ClearRichPresence()
 
 const char *GetFriendRichPresence( CSteamID steamIDFriend, const char *pchKey )
 {
-    PRINT_DEBUG("Steam_Friends::GetFriendRichPresence %llu %s\n", steamIDFriend.ConvertToUint64(), pchKey);
+    PRINT_DEBUG("Steam_Friends::GetFriendRichPresence %llu %s\n", steamIDFriend.ConvertToUint64(), pchKey ? pchKey : "NULL");
+    if (!pchKey) return "";
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     const char *value = "";
 
@@ -829,6 +833,7 @@ void RequestFriendRichPresence( CSteamID steamIDFriend )
 bool InviteUserToGame( CSteamID steamIDFriend, const char *pchConnectString )
 {
     PRINT_DEBUG("Steam_Friends::InviteUserToGame\n");
+    if (!pchConnectString) return false;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     Friend *f = find_friend(steamIDFriend);
     if (!f) return false;
