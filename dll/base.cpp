@@ -219,9 +219,24 @@ std::string get_full_lib_path()
 {
     std::string program_path;
 #if defined(__WINDOWS__)
-    wchar_t   DllPath[2048] = {0};
-    GetModuleFileNameW((HINSTANCE)&__ImageBase, DllPath, _countof(DllPath));
-    program_path = utf8_encode(DllPath);
+    wchar_t stack_buf[2048] = {0};
+    DWORD len = GetModuleFileNameW((HINSTANCE)&__ImageBase, stack_buf, _countof(stack_buf));
+    if (len > 0 && len < _countof(stack_buf)) {
+        stack_buf[len] = 0;
+        program_path = utf8_encode(stack_buf);
+    } else if (len >= _countof(stack_buf)) {
+        std::vector<wchar_t> dyn_buf(4096, 0);
+        while (dyn_buf.size() <= 32768) {
+            DWORD dyn_len = GetModuleFileNameW((HINSTANCE)&__ImageBase, dyn_buf.data(), static_cast<DWORD>(dyn_buf.size()));
+            if (dyn_len == 0) break;
+            if (dyn_len < dyn_buf.size()) {
+                dyn_buf[dyn_len] = 0;
+                program_path = utf8_encode(dyn_buf.data());
+                break;
+            }
+            dyn_buf.resize(dyn_buf.size() * 2, 0);
+        }
+    }
 #else
     program_path = get_lib_path();
 #endif
@@ -786,6 +801,15 @@ bool crack_SteamAPI_Init()
             unredirect_crackdll();
             return ret;
         }
+        int (__stdcall* init_flat)(char *) = (int (__stdcall *)(char *))GetProcAddress(crack_dll_handle, "SteamAPI_InitFlat");
+        if (init_flat) {
+            PRINT_DEBUG("Call crack SteamAPI_InitFlat\n");
+            char err_msg[1024] = {0};
+            redirect_crackdll();
+            int ret = init_flat(err_msg);
+            unredirect_crackdll();
+            return ret == 0;
+        }
     }
 
     return false;
@@ -852,7 +876,7 @@ static bool network_functions_attached = false;
 BOOL WINAPI DllMain( HINSTANCE, DWORD dwReason, LPVOID ) {
     switch ( dwReason ) {
         case DLL_PROCESS_ATTACH:
-            if (!file_exists(get_full_program_path() + "disable_lan_only.txt") && !file_exists(get_full_program_path() + "\\steam_settings\\disable_lan_only.txt")) {
+            if (!file_exists(get_full_program_path() + "disable_lan_only.txt") && !file_exists(get_full_program_path() + "steam_settings\\disable_lan_only.txt")) {
                 PRINT_DEBUG("Hooking lan only functions\n");
                 DetourTransactionBegin();
                 DetourUpdateThread( GetCurrentThread() );
@@ -860,7 +884,7 @@ BOOL WINAPI DllMain( HINSTANCE, DWORD dwReason, LPVOID ) {
                 DetourAttach( &(PVOID &)Real_Connect, Mine_Connect );
                 DetourAttach( &(PVOID &)Real_WSAConnect, Mine_WSAConnect );
 
-                HMODULE winhttp = GetModuleHandle("winhttp.dll");
+                HMODULE winhttp = GetModuleHandleW(L"winhttp.dll");
                 if (winhttp) {
                     Real_WinHttpConnect = (decltype(Real_WinHttpConnect))GetProcAddress(winhttp, "WinHttpConnect");
                     if (Real_WinHttpConnect) {

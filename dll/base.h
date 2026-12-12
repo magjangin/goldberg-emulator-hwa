@@ -59,6 +59,7 @@ struct Steam_Call_Result {
         created = std::chrono::high_resolution_clock::now();
         run_in = r_in;
         run_call_completed_cb = run_cc_cb;
+        keep_for_api_result = run_cc_cb;
         iCallback = icb;
     }
 
@@ -88,6 +89,8 @@ struct Steam_Call_Result {
     std::vector<char> result;
     bool to_delete = false;
     bool reserved = false;
+    bool keep_for_api_result = false;
+    bool consumed = false;
     std::chrono::high_resolution_clock::time_point created;
     double run_in;
     bool run_call_completed_cb;
@@ -154,6 +157,7 @@ public:
                 if (!copy_to) return false;
                 memcpy(copy_to, cb_result->result.data(), cb_result->result.size());
             }
+            cb_result->consumed = true;
             cb_result->to_delete = true;
             return true;
         } else {
@@ -302,7 +306,7 @@ public:
             auto c = std::begin(callresults);
             while (c != std::end(callresults)) {
                 if (c->to_delete) {
-                    if (c->timed_out()) {
+                    if (!c->keep_for_api_result || c->consumed || c->timed_out()) {
                         c = callresults.erase(c);
                     } else {
                         ++c;

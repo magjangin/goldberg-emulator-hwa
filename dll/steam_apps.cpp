@@ -78,11 +78,21 @@ const char *Steam_Apps::GetAvailableGameLanguages()
         int len = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "settings/available_languages.txt", buf, sizeof(buf) - 1);
         if (len > 0) {
             std::string raw(buf, len);
+            if (raw.size() >= 3 &&
+                static_cast<unsigned char>(raw[0]) == 0xEF &&
+                static_cast<unsigned char>(raw[1]) == 0xBB &&
+                static_cast<unsigned char>(raw[2]) == 0xBF) {
+                raw.erase(0, 3);
+            }
             std::stringstream ss(raw);
             std::string line;
             std::string joined;
             while (std::getline(ss, line)) {
+                size_t comment_pos = line.find('#');
+                if (comment_pos != std::string::npos) line.erase(comment_pos);
                 line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
+                line.erase(std::remove(line.begin(), line.end(), ' '), line.end());
+                line.erase(std::remove(line.begin(), line.end(), '\t'), line.end());
                 if (line.empty()) continue;
                 if (!joined.empty()) joined += ",";
                 joined += line;
@@ -229,9 +239,15 @@ bool Steam_Apps::GetCurrentBetaName( char *pchName, int cchNameBufferSize )
         int len = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "settings/beta_name.txt", buf, sizeof(buf) - 1);
         if (len > 0) {
             std::string name(buf, len);
+            if (name.size() >= 3 &&
+                static_cast<unsigned char>(name[0]) == 0xEF &&
+                static_cast<unsigned char>(name[1]) == 0xBB &&
+                static_cast<unsigned char>(name[2]) == 0xBF) {
+                name.erase(0, 3);
+            }
             name.erase(std::remove(name.begin(), name.end(), '\n'), name.end());
             name.erase(std::remove(name.begin(), name.end(), '\r'), name.end());
-            beta_name = name;
+            beta_name = name.empty() ? "public" : name;
         } else {
             beta_name = "public";
         }
@@ -324,7 +340,76 @@ CSteamID Steam_Apps::GetAppOwner()
 // but it is advised that you not param names beginning with an underscore for your own features.
 const char *Steam_Apps::GetLaunchQueryParam( const char *pchKey )
 {
-    PRINT_DEBUG("GetLaunchQueryParam\n");
+    PRINT_DEBUG("GetLaunchQueryParam %s\n", pchKey ? pchKey : "(null)");
+    if (!pchKey || pchKey[0] == '\0' || pchKey[0] == '@') {
+        return "";
+    }
+
+#ifdef _WIN32
+    std::lock_guard<std::recursive_mutex> lock(global_mutex);
+    static std::string last_value;
+    last_value.clear();
+
+    const char *cmd = GetCommandLineA();
+    if (!cmd) return "";
+
+    std::string cmd_str(cmd);
+    std::string key(pchKey);
+
+    // 1. Check Steam URL style ?param1=value1;param2=value2 or &param2=value2
+    size_t qpos = cmd_str.find('?');
+    if (qpos != std::string::npos) {
+        size_t pos = qpos + 1;
+        while (pos < cmd_str.size()) {
+            size_t end = cmd_str.find_first_of(";& \"", pos);
+            if (end == std::string::npos) end = cmd_str.size();
+            std::string token = cmd_str.substr(pos, end - pos);
+            size_t eq = token.find('=');
+            if (eq != std::string::npos && token.substr(0, eq) == key) {
+                last_value = token.substr(eq + 1);
+                return last_value.c_str();
+            }
+            if (end >= cmd_str.size() || cmd_str[end] == ' ' || cmd_str[end] == '"') break;
+            pos = end + 1;
+        }
+    }
+
+    // 2. Check standard CLI flags: -key=value, +key=value, -key value, +key value
+    const std::string prefixes[2] = { "-" + key, "+" + key };
+    for (const auto &pref : prefixes) {
+        size_t search_from = 0;
+        while ((search_from = cmd_str.find(pref, search_from)) != std::string::npos) {
+            bool valid_start = (search_from == 0 || cmd_str[search_from - 1] == ' ' || cmd_str[search_from - 1] == '\t');
+            size_t after = search_from + pref.size();
+            if (valid_start) {
+                if (after < cmd_str.size() && cmd_str[after] == '=') {
+                    size_t val_start = after + 1;
+                    if (val_start < cmd_str.size() && cmd_str[val_start] == '"') {
+                        size_t val_end = cmd_str.find('"', val_start + 1);
+                        last_value = cmd_str.substr(val_start + 1, (val_end == std::string::npos ? cmd_str.size() : val_end) - (val_start + 1));
+                    } else {
+                        size_t val_end = cmd_str.find_first_of(" \t", val_start);
+                        last_value = cmd_str.substr(val_start, (val_end == std::string::npos ? cmd_str.size() : val_end) - val_start);
+                    }
+                    return last_value.c_str();
+                } else if (after < cmd_str.size() && (cmd_str[after] == ' ' || cmd_str[after] == '\t')) {
+                    size_t val_start = cmd_str.find_first_not_of(" \t", after);
+                    if (val_start != std::string::npos && cmd_str[val_start] != '-' && cmd_str[val_start] != '+') {
+                        if (cmd_str[val_start] == '"') {
+                            size_t val_end = cmd_str.find('"', val_start + 1);
+                            last_value = cmd_str.substr(val_start + 1, (val_end == std::string::npos ? cmd_str.size() : val_end) - (val_start + 1));
+                        } else {
+                            size_t val_end = cmd_str.find_first_of(" \t", val_start);
+                            last_value = cmd_str.substr(val_start, (val_end == std::string::npos ? cmd_str.size() : val_end) - val_start);
+                        }
+                        return last_value.c_str();
+                    }
+                }
+            }
+            search_from = after;
+        }
+    }
+#endif
     return "";
 }
 
@@ -419,6 +504,8 @@ bool Steam_Apps::BIsSubscribedFromFamilySharing()
 bool Steam_Apps::BIsTimedTrial( uint32* punSecondsAllowed, uint32* punSecondsPlayed )
 {
     PRINT_DEBUG("BIsTimedTrial\n");
+    if (punSecondsAllowed) *punSecondsAllowed = 0;
+    if (punSecondsPlayed) *punSecondsPlayed = 0;
     return false;
 }
 
