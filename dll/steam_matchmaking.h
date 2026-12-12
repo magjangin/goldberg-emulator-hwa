@@ -439,8 +439,8 @@ void RequestLobbyList_OLD()
 // these are cleared on each call to RequestLobbyList()
 void AddRequestLobbyListStringFilter( const char *pchKeyToMatch, const char *pchValueToMatch, ELobbyComparison eComparisonType )
 {
-    PRINT_DEBUG("AddRequestLobbyListStringFilter %s %s %i\n", pchKeyToMatch, pchValueToMatch, eComparisonType);
-    if (!pchValueToMatch) return;
+    PRINT_DEBUG("AddRequestLobbyListStringFilter %s %s %i\n", pchKeyToMatch ? pchKeyToMatch : "NULL", pchValueToMatch ? pchValueToMatch : "NULL", eComparisonType);
+    if (!pchKeyToMatch || !pchValueToMatch) return;
 
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     struct Filter_Values fv;
@@ -455,7 +455,8 @@ void AddRequestLobbyListStringFilter( const char *pchKeyToMatch, const char *pch
 // numerical comparison
 void AddRequestLobbyListNumericalFilter( const char *pchKeyToMatch, int nValueToMatch, ELobbyComparison eComparisonType )
 {
-    PRINT_DEBUG("AddRequestLobbyListNumericalFilter %s %i %i\n", pchKeyToMatch, nValueToMatch, eComparisonType);
+    PRINT_DEBUG("AddRequestLobbyListNumericalFilter %s %i %i\n", pchKeyToMatch ? pchKeyToMatch : "NULL", nValueToMatch, eComparisonType);
+    if (!pchKeyToMatch) return;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     struct Filter_Values fv;
     fv.key = std::string(pchKeyToMatch);
@@ -870,7 +871,7 @@ bool GetLobbyDataByIndex( CSteamID steamIDLobby, int iLobbyData, char *pchKey, i
             pchValue[cchValueBufferSize - 1] = '\0';
         }
 
-        PRINT_DEBUG("GetLobbyDataByIndex ret %s %s\n", pchKey, pchValue);
+        PRINT_DEBUG("GetLobbyDataByIndex ret %s %s\n", pchKey ? pchKey : "(null)", pchValue ? pchValue : "(null)");
         ret = true;
     }
 
@@ -890,7 +891,11 @@ bool DeleteLobbyData( CSteamID steamIDLobby, const char *pchKey )
         return false;
     }
 
-    lobby->mutable_values()->erase(pchKey);
+    auto existing = caseinsensitive_find(lobby->values(), pchKey);
+    if (existing == lobby->values().end()) {
+        return false;
+    }
+    lobby->mutable_values()->erase(existing->first);
     trigger_lobby_dataupdate(steamIDLobby, steamIDLobby, true);
     
     return true;

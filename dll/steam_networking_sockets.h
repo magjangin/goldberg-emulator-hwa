@@ -339,6 +339,7 @@ HSteamListenSocket CreateListenSocketIP( const SteamNetworkingIPAddr &localAddre
 HSteamListenSocket CreateListenSocketIP( const SteamNetworkingIPAddr *localAddress )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::CreateListenSocketIP old1\n");
+    if (!localAddress) return k_HSteamListenSocket_Invalid;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     return new_listen_socket(SNS_DISABLED_PORT, localAddress->m_port);
 }
@@ -382,6 +383,7 @@ HSteamNetConnection ConnectByIPAddress( const SteamNetworkingIPAddr &address )
 HSteamNetConnection ConnectByIPAddress( const SteamNetworkingIPAddr *address )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::ConnectByIPAddress old1\n");
+    if (!address) return k_HSteamNetConnection_Invalid;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     SteamNetworkingIdentity ip_id;
     ip_id.SetIPAddr(*address);
@@ -462,6 +464,7 @@ HSteamNetConnection ConnectP2P( const SteamNetworkingIdentity &identityRemote, i
 HSteamNetConnection ConnectP2P( const SteamNetworkingIdentity *identityRemote, int nVirtualPort )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::ConnectP2P old1\n");
+    if (!identityRemote) return k_HSteamNetConnection_Invalid;
     return ConnectP2P(*identityRemote, nVirtualPort);
 }
 
@@ -746,6 +749,7 @@ EResult SendMessageToConnection( HSteamNetConnection hConn, const void *pData, u
 EResult SendMessageToConnection( HSteamNetConnection hConn, const void *pData, uint32 cbData, int nSendFlags, int64 *pOutMessageNumber )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::SendMessageToConnection %u, len %u, flags %i\n", hConn, cbData, nSendFlags);
+    if (cbData > 0 && !pData) return k_EResultInvalidParam;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
 
     auto connect_socket = s->connect_sockets.find(hConn);
@@ -1597,6 +1601,7 @@ bool GetHostedDedicatedServerAddress001( SteamDatagramHostedAddress *pRouting )
 virtual EResult GetHostedDedicatedServerAddress( SteamDatagramHostedAddress *pRouting )
 {
     PRINT_DEBUG("Steam_Networking_Sockets::GetHostedDedicatedServerAddress %p\n", pRouting);
+    if (!pRouting) return k_EResultInvalidParam;
     std::lock_guard<std::recursive_mutex> lock(global_mutex);
     pRouting->SetDevAddress(network->getOwnIP(), 27054);
     return k_EResultOK;

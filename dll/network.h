@@ -73,7 +73,9 @@ struct TCP_Socket {
     sock_t sock = ~0;
     bool received_data = false;
     std::vector<char> recv_buffer;
+    size_t recv_offset = 0;
     std::vector<char> send_buffer;
+    size_t send_offset = 0;
     std::chrono::high_resolution_clock::time_point last_heartbeat_sent, last_heartbeat_received;
 };
 
@@ -113,6 +115,7 @@ class Networking {
 
     struct Network_Callback_Container callbacks[CALLBACK_IDS_MAX];
     std::vector<Common_Message> local_send;
+    std::vector<char> udp_send_buffer;
 
     bool add_id_connection(struct Connection *connection, CSteamID steam_id);
     void run_callbacks(Callback_Ids id, Common_Message *msg);

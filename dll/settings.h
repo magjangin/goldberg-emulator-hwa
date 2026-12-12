@@ -128,15 +128,15 @@ public:
 
     //leaderboards
     void setLeaderboard(std::string leaderboard, enum ELeaderboardSortMethod sort_method, enum ELeaderboardDisplayType display_type);
-    std::map<std::string, Leaderboard_config> getLeaderboards() { return leaderboards; }
+    const std::map<std::string, Leaderboard_config>& getLeaderboards() const { return leaderboards; }
     void setCreateUnknownLeaderboards(bool enable) {create_unknown_leaderboards = enable;}
-    bool createUnknownLeaderboards() { return create_unknown_leaderboards; }
+    bool createUnknownLeaderboards() const { return create_unknown_leaderboards; }
 
     //custom broadcasts
     std::set<IP_PORT> custom_broadcasts;
 
     //stats
-    std::map<std::string, Stat_config> getStats() { return stats; }
+    const std::map<std::string, Stat_config>& getStats() const { return stats; }
     void setStatDefiniton(std::string name, struct Stat_config stat_config) {stats[ascii_to_lowercase(name)] = stat_config; }
 
     //subscribed lobby/group ids

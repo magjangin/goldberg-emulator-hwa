@@ -58,7 +58,7 @@ HServerListRequest Steam_Matchmaking_Servers::RequestLANServerList( AppId_t iApp
     request.released = false;
     requests.push_back(request);
     ++server_list_request;
-    requests[requests.size() - 1].id = (void *)server_list_request;
+    requests[requests.size() - 1].id = (void *)(uintptr_t)server_list_request;
     HServerListRequest id = requests[requests.size() - 1].id;
     PRINT_DEBUG("request id: %p\n", id);
     return id;
