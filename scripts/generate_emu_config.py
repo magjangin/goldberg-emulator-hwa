@@ -180,7 +180,7 @@ def download_published_file(client, published_file_id, backup_directory):
     if not os.path.exists(backup_directory):
         os.makedirs(backup_directory)
 
-    with open(os.path.join(backup_directory, "info.txt"), "w") as f:
+    with open(os.path.join(backup_directory, "info.txt"), "w", encoding="utf-8") as f:
         f.write(str(ugc_info.body))
 
     if len(file_details.file_url) > 0:
@@ -261,14 +261,14 @@ for appid in appids:
         #if "community_visible_stats" in game_info_common: #NOTE: checking this seems to skip stats on a few games so it's commented out
         generate_achievement_stats(client, appid, out_dir, backup_dir)
         if "supported_languages" in game_info_common:
-            with open(os.path.join(out_dir, "supported_languages.txt"), 'w') as f:
+            with open(os.path.join(out_dir, "supported_languages.txt"), 'w', encoding="utf-8") as f:
                 languages = game_info_common["supported_languages"]
                 for l in languages:
                     if "supported" in languages[l] and languages[l]["supported"] == "true":
                         f.write("{}\n".format(l))
 
 
-    with open(os.path.join(out_dir, "steam_appid.txt"), 'w') as f:
+    with open(os.path.join(out_dir, "steam_appid.txt"), 'w', encoding="utf-8") as f:
         f.write(str(appid))
 
     if "depots" in game_info:
@@ -276,14 +276,15 @@ for appid in appids:
             if "public" in game_info["depots"]["branches"]:
                 if "buildid" in game_info["depots"]["branches"]["public"]:
                     buildid = game_info["depots"]["branches"]["public"]["buildid"]
-                    with open(os.path.join(out_dir, "build_id.txt"), 'w') as f:
+                    with open(os.path.join(out_dir, "build_id.txt"), 'w', encoding="utf-8") as f:
                         f.write(str(buildid))
 
     dlc_config_list = []
     dlc_list, depot_app_list = get_dlc(game_info)
     dlc_infos_backup = ""
     if (len(dlc_list) > 0):
-        dlc_raw = client.get_product_info(apps=dlc_list)["apps"]
+        dlc_product_info = client.get_product_info(apps=list(dlc_list))
+        dlc_raw = (dlc_product_info or {}).get("apps", {})
         for dlc in dlc_raw:
             try:
                 dlc_config_list.append((dlc, dlc_raw[dlc]["common"]["name"]))

@@ -43,6 +43,35 @@ static void strip_utf8_bom_inplace(char *buf, size_t max_size)
     }
 }
 
+static std::string trim_ascii_whitespace(const std::string &s)
+{
+    size_t start = 0;
+    while (start < s.size() && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n')) {
+        ++start;
+    }
+    size_t end = s.size();
+    while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r' || s[end - 1] == '\n')) {
+        --end;
+    }
+    return s.substr(start, end - start);
+}
+
+static std::string clean_config_line(const std::string &raw_line, bool strip_inline_comment = false)
+{
+    std::string line = raw_line;
+    if (strip_inline_comment) {
+        size_t hash_pos = line.find('#');
+        if (hash_pos != std::string::npos) {
+            line.erase(hash_pos);
+        }
+    }
+    line = trim_ascii_whitespace(line);
+    if (!line.empty() && line.front() == '#') {
+        return std::string();
+    }
+    return line;
+}
+
 static void load_custom_broadcasts(std::string broadcasts_filepath, std::set<IP_PORT> &custom_broadcasts)
 {
     PRINT_DEBUG("Broadcasts file path: %s\n", broadcasts_filepath.c_str());
@@ -51,6 +80,8 @@ static void load_custom_broadcasts(std::string broadcasts_filepath, std::set<IP_
         consume_bom(broadcasts_file);
         std::string line;
         while (std::getline(broadcasts_file, line)) {
+            line = clean_config_line(line, true);
+            if (line.empty()) continue;
             std::set<IP_PORT> ips = Networking::resolve_ip(line);
             custom_broadcasts.insert(ips.begin(), ips.end());
         }
@@ -90,13 +121,8 @@ static void load_gamecontroller_settings(Settings *settings)
             std::map<std::string, std::pair<std::set<std::string>, std::string>> button_pairs;
 
             for( std::string line; getline( input, line ); ) {
-                if (!line.empty() && line[line.length()-1] == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line[line.length()-1] == '\r') {
-                    line.pop_back();
-                }
+                line = clean_config_line(line, false);
+                if (line.empty()) continue;
 
                 std::string action_name;
                 std::string button_name;
@@ -104,22 +130,30 @@ static void load_gamecontroller_settings(Settings *settings)
 
                 std::size_t deliminator = line.find("=");
                 if (deliminator != 0 && deliminator != std::string::npos && deliminator != line.size()) {
-                    action_name = line.substr(0, deliminator);
+                    action_name = trim_ascii_whitespace(line.substr(0, deliminator));
                     std::size_t deliminator2 = line.find("=", deliminator + 1);
 
                     if (deliminator2 != std::string::npos && deliminator2 != line.size()) {
-                        button_name = line.substr(deliminator + 1, deliminator2 - (deliminator + 1));
-                        source_mode = line.substr(deliminator2 + 1);
+                        button_name = trim_ascii_whitespace(line.substr(deliminator + 1, deliminator2 - (deliminator + 1)));
+                        source_mode = trim_ascii_whitespace(line.substr(deliminator2 + 1));
                     } else {
-                        button_name = line.substr(deliminator + 1);
+                        button_name = trim_ascii_whitespace(line.substr(deliminator + 1));
                         source_mode = "";
                     }
                 }
 
+                if (action_name.empty()) continue;
                 std::transform(action_name.begin(), action_name.end(), action_name.begin(),[](unsigned char c){ return std::toupper(c); });
                 std::transform(button_name.begin(), button_name.end(), button_name.begin(),[](unsigned char c){ return std::toupper(c); });
                 std::pair<std::set<std::string>, std::string> button_config = {{}, source_mode};
-                split_string(button_name, ',', std::inserter(button_config.first, button_config.first.begin()));
+                std::vector<std::string> raw_buttons;
+                split_string(button_name, ',', std::back_inserter(raw_buttons));
+                for (auto &btn : raw_buttons) {
+                    std::string trimmed_btn = trim_ascii_whitespace(btn);
+                    if (!trimmed_btn.empty()) {
+                        button_config.first.insert(trimmed_btn);
+                    }
+                }
                 button_pairs[action_name] = button_config;
                 PRINT_DEBUG("Added %s %s %s\n", action_name.c_str(), button_name.c_str(), source_mode.c_str());
             }
@@ -299,16 +333,10 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
         if (input.is_open()) {
             consume_bom(input);
             for( std::string line; getline( input, line ); ) {
-                if (!line.empty() && line[line.length()-1] == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line[line.length()-1] == '\r') {
-                    line.pop_back();
-                }
+                std::string lang = clean_config_line(line, true);
+                if (lang.empty()) continue;
 
                 try {
-                    std::string lang = line;
                     if (!first_language.size()) first_language = lang;
                     supported_languages.insert(lang);
                     PRINT_DEBUG("Added supported_language %s\n", lang.c_str());
@@ -425,22 +453,14 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
             PRINT_DEBUG("Locking all DLC\n");
 
             for( std::string line; std::getline( input, line ); ) {
-                if (!line.empty() && line.front() == '#') {
-                    continue;
-                }
-                if (!line.empty() && line.back() == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line.back() == '\r') {
-                    line.pop_back();
-                }
+                line = clean_config_line(line, false);
+                if (line.empty()) continue;
 
                 std::size_t deliminator = line.find("=");
                 if (deliminator != 0 && deliminator != std::string::npos && deliminator != line.size()) {
                     try {
-                        AppId_t appid = std::stoul(line.substr(0, deliminator));
-                        std::string name = line.substr(deliminator + 1);
+                        AppId_t appid = std::stoul(trim_ascii_whitespace(line.substr(0, deliminator)));
+                        std::string name = trim_ascii_whitespace(line.substr(deliminator + 1));
                         bool available = true;
 
                         if (appid) {
@@ -485,19 +505,14 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
         if (input.is_open()) {
             consume_bom(input);
             for( std::string line; getline( input, line ); ) {
-                if (!line.empty() && line[line.length()-1] == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line[line.length()-1] == '\r') {
-                    line.pop_back();
-                }
+                line = clean_config_line(line, false);
+                if (line.empty()) continue;
 
                 std::size_t deliminator = line.find("=");
                 if (deliminator != 0 && deliminator != std::string::npos && deliminator != line.size()) {
                     try {
-                        AppId_t appid = std::stoul(line.substr(0, deliminator));
-                        std::string rel_path = line.substr(deliminator + 1);
+                        AppId_t appid = std::stoul(trim_ascii_whitespace(line.substr(0, deliminator)));
+                        std::string rel_path = trim_ascii_whitespace(line.substr(deliminator + 1));
                         std::string path = canonical_path(program_path + rel_path);
 
                         if (appid) {
@@ -524,13 +539,8 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
             settings_server->setCreateUnknownLeaderboards(false);
 
             for( std::string line; getline( input, line ); ) {
-                if (!line.empty() && line[line.length()-1] == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line[line.length()-1] == '\r') {
-                    line.pop_back();
-                }
+                line = clean_config_line(line, false);
+                if (line.empty()) continue;
 
                 std::string leaderboard;
                 unsigned int sort_method = 0;
@@ -538,12 +548,12 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
 
                 std::size_t deliminator = line.find("=");
                 if (deliminator != 0 && deliminator != std::string::npos && deliminator != line.size()) {
-                    leaderboard = line.substr(0, deliminator);
+                    leaderboard = trim_ascii_whitespace(line.substr(0, deliminator));
                     std::size_t deliminator2 = line.find("=", deliminator + 1);
                     if (deliminator2 != std::string::npos && deliminator2 != line.size()) {
                         try {
-                            sort_method = std::stoul(line.substr(deliminator + 1, deliminator2 - (deliminator + 1)));
-                            display_type = std::stoul(line.substr(deliminator2 + 1));
+                            sort_method = std::stoul(trim_ascii_whitespace(line.substr(deliminator + 1, deliminator2 - (deliminator + 1))));
+                            display_type = std::stoul(trim_ascii_whitespace(line.substr(deliminator2 + 1)));
                         } catch (...) {
                             leaderboard.clear();
                         }
@@ -569,13 +579,8 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
         if (input.is_open()) {
             consume_bom(input);
             for( std::string line; getline( input, line ); ) {
-                if (!line.empty() && line[line.length()-1] == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line[line.length()-1] == '\r') {
-                    line.pop_back();
-                }
+                line = clean_config_line(line, false);
+                if (line.empty()) continue;
 
                 std::string stat_name;
                 std::string stat_type;
@@ -583,14 +588,14 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
 
                 std::size_t deliminator = line.find("=");
                 if (deliminator != 0 && deliminator != std::string::npos && deliminator != line.size()) {
-                    stat_name = line.substr(0, deliminator);
+                    stat_name = trim_ascii_whitespace(line.substr(0, deliminator));
                     std::size_t deliminator2 = line.find("=", deliminator + 1);
 
                     if (deliminator2 != std::string::npos && deliminator2 != line.size()) {
-                        stat_type = line.substr(deliminator + 1, deliminator2 - (deliminator + 1));
-                        stat_default_value = line.substr(deliminator2 + 1);
+                        stat_type = trim_ascii_whitespace(line.substr(deliminator + 1, deliminator2 - (deliminator + 1)));
+                        stat_default_value = trim_ascii_whitespace(line.substr(deliminator2 + 1));
                     } else {
-                        stat_type = line.substr(deliminator + 1);
+                        stat_type = trim_ascii_whitespace(line.substr(deliminator + 1));
                         stat_default_value = "0";
                     }
                 }
@@ -634,13 +639,8 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
         if (input.is_open()) {
             consume_bom(input);
             for( std::string line; getline( input, line ); ) {
-                if (!line.empty() && line[line.length()-1] == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line[line.length()-1] == '\r') {
-                    line.pop_back();
-                }
+                line = clean_config_line(line, true);
+                if (line.empty()) continue;
 
                 try {
                     DepotId_t depot_id = std::stoul(line);
@@ -658,13 +658,8 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
         if (input.is_open()) {
             consume_bom(input);
             for( std::string line; getline( input, line ); ) {
-                if (!line.empty() && line[line.length()-1] == '\n') {
-                    line.pop_back();
-                }
-
-                if (!line.empty() && line[line.length()-1] == '\r') {
-                    line.pop_back();
-                }
+                line = clean_config_line(line, true);
+                if (line.empty()) continue;
 
                 try {
                     uint64 source_id = std::stoull(line);

@@ -19,12 +19,6 @@ keymap_digital = {
     "right_bumper": "RBUMPER",
     "button_back_left": "A",
     "button_back_right": "X",
-    "": "",
-    "": "",
-    "": "",
-    "": "",
-    "": "",
-    "": "",
 }
 
 def add_input_bindings(group, bindings, force_binding=None, keymap=keymap_digital):
@@ -43,9 +37,11 @@ def add_input_bindings(group, bindings, force_binding=None, keymap=keymap_digita
                                     else:
                                         action_name = st[2][:]
                                     if force_binding is None:
-                                        binding = keymap[i.lower()]
+                                        binding = keymap.get(i.lower(), "")
                                     else:
                                         binding = force_binding
+                                    if not binding:
+                                        continue
                                     if action_name in bindings:
                                         if binding not in bindings[action_name]:
                                             bindings[action_name].append(binding)

@@ -51,12 +51,21 @@ cmake -B build -S . -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg 경로>/scripts/buildsy
 cmake --build build --config Release --target install
 ```
 
-Windows 환경에서는 루트 디렉터리의 통합 빌드 스크립트로 x86/x64 일반·실험적 빌드를 한 번에 병렬 빌드(`release/`, `release/experimental/` 출력)할 수 있습니다. `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT`를 자동 탐지하며 필요 시 `-CMakeExe`, `-VcpkgToolchain`으로 경로를 직접 지정할 수 있습니다:
+Windows 환경에서는 루트 디렉터리의 통합 빌드 스크립트로 x86/x64 일반·실험적 DLL 및 유틸리티 도구(`generate_interfaces_file*`, `lobby_connect*`)를 한 번에 병렬 빌드(`release/`, `release/experimental/`, `release/tools/`, `release/lobby_connect/` 출력)할 수 있습니다. `vswhere.exe`·`PATH`·`$env:VCPKG_ROOT`를 자동 탐지하며 Visual Studio 업데이트로 구버전 컴파일러 캐시가 무효화된 경우에도 자동으로 재구성합니다:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1
-# 클린 빌드 및 릴리즈 zip 패키징까지 수행하는 경우:
-powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1 -Clean -Package
+# 클린 빌드, 릴리즈 zip 패키징(SHA256 출력) 및 임시 빌드 디렉터리 자동 정리까지 수행하는 경우:
+powershell -ExecutionPolicy Bypass -File .\build_all_cmake.ps1 -Clean -Package -CleanBuildDirsAfter
 ```
+
+---
+
+## ✨ Hwa Preservation 빌드 주요 개선 사항
+
+* **최신 Steamworks SDK 호환성:** SDK 1.59~1.61+의 `SteamAPI_InitFlat`, `SteamInternal_GameServer_Init_V2`, `ISteamTimeline` (`STEAMTIMELINE_INTERFACE_V001`~`V004` 가상 테이블 및 전체 Flat API) 내장 지원.
+* **오프라인 보존 특화 설정:** `DLC.txt`로 DLC 목록을 게임에 제공하면서 동시에 전체 DLC 잠금 해제를 강제하는 `steam_settings/unlock_all_dlc.txt`, 베타 브랜치(`settings/beta_name.txt`), 지원 언어(`settings/available_languages.txt`), 실행 인자 파싱(`GetLaunchCommandLine` / `GetLaunchQueryParam`) 지원.
+* **설정 파서 내성 강화:** 모든 `steam_settings/*.txt` 및 `steam_interfaces.txt` 파일에서 UTF-8 BOM, 빈 줄, `#` 주석, `=` 주변 공백 및 CRLF 줄바꿈을 안전하게 정규화.
+* **대규모 게임 성능 병목 해소:** DLC·창작마당 모드·도전과제·리더보드 $O(1)$ 해시 인덱싱, RemoteStorage 폴더 캐시, `SteamCallResults` 소비 완료 콜백 즉시 해제, TCP 오프셋 지연 압축 및 UDP 송신 버퍼 재사용 적용.
 
 ---
 

@@ -1,6 +1,7 @@
 param(
     [switch]$Clean,
     [switch]$Package,
+    [switch]$CleanBuildDirsAfter,
     [string]$CMakeExe = "",
     [string]$VcpkgToolchain = ""
 )
@@ -89,14 +90,20 @@ function Invoke-CMakeBuild {
 # Ensure output directories exist
 New-Item -ItemType Directory -Force "release" | Out-Null
 New-Item -ItemType Directory -Force "release/experimental" | Out-Null
+New-Item -ItemType Directory -Force "release/tools" | Out-Null
+New-Item -ItemType Directory -Force "release/lobby_connect" | Out-Null
 
-# 1. Build x86 Regular
-Invoke-CMakeBuild -BuildDir "build_cmake_x86_regular" -Arch "Win32" -Triplet "x86-windows-static" -Experimental "OFF" -Targets @("steam_api")
+# 1. Build x86 Regular + Helper Tools
+Invoke-CMakeBuild -BuildDir "build_cmake_x86_regular" -Arch "Win32" -Triplet "x86-windows-static" -Experimental "OFF" -Targets @("steam_api", "generate_interfaces_file", "lobby_connect")
 Copy-Item "build_cmake_x86_regular/Release/steam_api.dll" "release/" -Force
+Copy-Item "build_cmake_x86_regular/Release/generate_interfaces_file.exe" "release/tools/" -Force
+Copy-Item "build_cmake_x86_regular/Release/lobby_connect.exe" "release/lobby_connect/" -Force
 
-# 2. Build x64 Regular
-Invoke-CMakeBuild -BuildDir "build_cmake_x64_regular" -Arch "x64" -Triplet "x64-windows-static" -Experimental "OFF" -Targets @("steam_api64")
+# 2. Build x64 Regular + 64-bit Helper Tools
+Invoke-CMakeBuild -BuildDir "build_cmake_x64_regular" -Arch "x64" -Triplet "x64-windows-static" -Experimental "OFF" -Targets @("steam_api64", "generate_interfaces_file64", "lobby_connect64")
 Copy-Item "build_cmake_x64_regular/Release/steam_api64.dll" "release/" -Force
+Copy-Item "build_cmake_x64_regular/Release/generate_interfaces_file64.exe" "release/tools/" -Force
+Copy-Item "build_cmake_x64_regular/Release/lobby_connect64.exe" "release/lobby_connect/" -Force
 
 # 3. Build x86 Experimental
 Invoke-CMakeBuild -BuildDir "build_cmake_x86_experimental" -Arch "Win32" -Triplet "x86-windows-static" -Experimental "ON" -Targets @("steam_api", "steamclient", "steamnetworkingsockets")
@@ -110,10 +117,32 @@ Copy-Item "build_cmake_x64_experimental/Release/steam_api64.dll" "release/experi
 Copy-Item "build_cmake_x64_experimental/Release/steamclient64.dll" "release/experimental/" -Force
 Copy-Item "build_cmake_x64_experimental/Release/steamnetworkingsockets64.dll" "release/experimental/" -Force
 
+# Stage documentation, scripts, and example files into release/
+Copy-Item "Readme_release.txt" "release/Readme.txt" -Force
+if (Test-Path "LICENSE") { Copy-Item "LICENSE" "release/LICENSE" -Force }
+Copy-Item "Readme_generate_interfaces.txt" "release/tools/Readme_generate_interfaces.txt" -Force
+Copy-Item "scripts/find_interfaces.ps1" "release/tools/find_interfaces.ps1" -Force
+Copy-Item "scripts/find_interfaces.sh" "release/tools/find_interfaces.sh" -Force
+if (Test-Path "files_example/steam_appid.EDIT_AND_RENAME.txt") { Copy-Item "files_example/steam_appid.EDIT_AND_RENAME.txt" "release/" -Force }
+if (Test-Path "files_example/steam_interfaces.EXAMPLE.txt") { Copy-Item "files_example/steam_interfaces.EXAMPLE.txt" "release/" -Force }
+if (Test-Path "files_example/steam_settings.EXAMPLE") { Copy-Item "files_example/steam_settings.EXAMPLE" "release/" -Recurse -Force }
+
 Write-Host "All builds completed successfully!"
 
 if ($Package) {
     Write-Host "Packaging release archive..."
-    Compress-Archive -Path "release\*" -DestinationPath "Goldberg_Emulator_Preservation_Build.zip" -Force
-    Write-Host "Created Goldberg_Emulator_Preservation_Build.zip"
+    $zipPath = "Goldberg_Emulator_Preservation_Build.zip"
+    Compress-Archive -Path "release\*" -DestinationPath $zipPath -Force
+    $zipInfo = Get-Item $zipPath
+    $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
+    Write-Host ("Created {0} ({1:N0} bytes, SHA256: {2})" -f $zipPath, $zipInfo.Length, $zipHash)
+}
+
+if ($CleanBuildDirsAfter) {
+    foreach ($dir in @("build_cmake_x86_regular", "build_cmake_x64_regular", "build_cmake_x86_experimental", "build_cmake_x64_experimental")) {
+        if (Test-Path $dir) {
+            Write-Host "Cleaning intermediate build directory $dir..."
+            Remove-Item -Recurse -Force $dir
+        }
+    }
 }
