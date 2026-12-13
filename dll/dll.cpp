@@ -42,7 +42,18 @@ static char old_music_remote[128] = "STEAMMUSICREMOTE_INTERFACE_VERSION001";
 static char old_html_surface[128] = "STEAMHTMLSURFACE_INTERFACE_VERSION_003";
 static char old_inventory[128] = "STEAMINVENTORY_INTERFACE_V001";
 static char old_video[128] = "STEAMVIDEO_INTERFACE_V001";
+static char old_parental[128] = STEAMPARENTALSETTINGS_INTERFACE_VERSION;
 static char old_masterserver_updater[128] = "SteamMasterServerUpdater001";
+static char old_input[128] = STEAMINPUT_INTERFACE_VERSION;
+static char old_parties[128] = STEAMPARTIES_INTERFACE_VERSION;
+static char old_game_search[128] = STEAMGAMESEARCH_INTERFACE_VERSION;
+static char old_remoteplay[128] = STEAMREMOTEPLAY_INTERFACE_VERSION;
+static char old_tv[128] = STEAMTV_INTERFACE_VERSION;
+static char old_networking_sockets_serialized[128] = "SteamNetworkingSocketsSerialized005";
+static char old_networking_sockets[128] = STEAMNETWORKINGSOCKETS_INTERFACE_VERSION;
+static char old_networking_utils[128] = STEAMNETWORKINGUTILS_INTERFACE_VERSION;
+static char old_networking_messages[128] = STEAMNETWORKINGMESSAGES_INTERFACE_VERSION;
+static char old_game_coordinator[128] = "SteamGameCoordinator001";
 static char old_timeline[128] = STEAMTIMELINE_INTERFACE_VERSION;
 
 static bool try_load_steam_interfaces(std::string interfaces_path)
@@ -92,11 +103,22 @@ static bool try_load_steam_interfaces(std::string interfaces_path)
         REPLACE_WITH_FILE("STEAMMUSICREMOTE_INTERFACE_VERSION", old_music_remote);
         REPLACE_WITH_FILE("STEAMINVENTORY_INTERFACE", old_inventory);
         REPLACE_WITH_FILE("STEAMVIDEO_INTERFACE", old_video);
+        REPLACE_WITH_FILE("STEAMPARENTALSETTINGS_INTERFACE_VERSION", old_parental);
         REPLACE_WITH_FILE("STEAMTIMELINE_INTERFACE", old_timeline);
         REPLACE_WITH_FILE("STEAMUSERSTATS_INTERFACE_VERSION", old_userstats);
         REPLACE_WITH_FILE("STEAMAPPS_INTERFACE_VERSION", old_apps);
         REPLACE_WITH_FILE("STEAMHTMLSURFACE_INTERFACE_VERSION", old_html_surface);
         REPLACE_WITH_FILE("SteamMasterServerUpdater", old_masterserver_updater);
+        REPLACE_WITH_FILE("SteamInput", old_input);
+        REPLACE_WITH_FILE("SteamParties", old_parties);
+        REPLACE_WITH_FILE("SteamMatchGameSearch", old_game_search);
+        REPLACE_WITH_FILE("STEAMREMOTEPLAY_INTERFACE_VERSION", old_remoteplay);
+        REPLACE_WITH_FILE("STEAMTV_INTERFACE", old_tv);
+        REPLACE_WITH_FILE("SteamNetworkingSocketsSerialized", old_networking_sockets_serialized);
+        REPLACE_WITH_FILE("SteamNetworkingSockets", old_networking_sockets);
+        REPLACE_WITH_FILE("SteamNetworkingUtils", old_networking_utils);
+        REPLACE_WITH_FILE("SteamNetworkingMessages", old_networking_messages);
+        REPLACE_WITH_FILE("SteamGameCoordinator", old_game_coordinator);
         REPLACE_WITH_FILE("SteamNetworking0", old_networking);
         REPLACE_WITH_FILE("SteamUser", old_user);
         REPLACE_WITH_FILE("SteamUtils", old_utils);
@@ -302,6 +324,12 @@ STEAMAPI_API int S_CALLTYPE SteamAPI_InitFlat( char *pOutErrMsg )
     PRINT_DEBUG("SteamAPI_InitFlat called\n");
     if (pOutErrMsg) pOutErrMsg[0] = '\0';
     return SteamAPI_Init() ? 0 : 1;
+}
+
+STEAMAPI_API int S_CALLTYPE SteamAPI_InitEx( char *pOutErrMsg )
+{
+    PRINT_DEBUG("SteamAPI_InitEx called\n");
+    return SteamAPI_InitFlat(pOutErrMsg);
 }
 
 static ISteamUser *old_user_instance;
@@ -628,7 +656,7 @@ STEAMAPI_API ISteamMusicRemote *SteamMusicRemote()				{ PRINT_DEBUG("SteamMusicR
 STEAMAPI_API ISteamHTMLSurface *SteamHTMLSurface()				{ PRINT_DEBUG("SteamHTMLSurface()\n"); CACHE_OLDSTEAM_INSTANCE(old_htmlsurface_instance, get_steam_client_old()->GetISteamHTMLSurface(SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), old_html_surface)) }
 STEAMAPI_API ISteamInventory *SteamInventory()					{ PRINT_DEBUG("SteamInventory()\n"); CACHE_OLDSTEAM_INSTANCE(old_inventory_instance, get_steam_client_old()->GetISteamInventory(SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), old_inventory)) }
 STEAMAPI_API ISteamVideo *SteamVideo()							{ PRINT_DEBUG("SteamVideo()\n"); CACHE_OLDSTEAM_INSTANCE(old_video_instance, get_steam_client_old()->GetISteamVideo(SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), old_video)) }
-STEAMAPI_API ISteamParentalSettings *SteamParentalSettings()		{ PRINT_DEBUG("SteamParentalSettings()\n"); CACHE_OLDSTEAM_INSTANCE(old_parental_instance, get_steam_client_old()->GetISteamParentalSettings(SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), "")) }
+STEAMAPI_API ISteamParentalSettings *SteamParentalSettings()		{ PRINT_DEBUG("SteamParentalSettings()\n"); CACHE_OLDSTEAM_INSTANCE(old_parental_instance, get_steam_client_old()->GetISteamParentalSettings(SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), old_parental)) }
 STEAMAPI_API ISteamUnifiedMessages *SteamUnifiedMessages()      { PRINT_DEBUG("SteamUnifiedMessages()\n"); CACHE_OLDSTEAM_INSTANCE(old_unified_instance, get_steam_client_old()->GetISteamUnifiedMessages(SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), old_unified_messages)) }
 STEAMAPI_API ISteamTimeline *SteamTimeline()                    { PRINT_DEBUG("SteamTimeline()\n"); CACHE_OLDSTEAM_INSTANCE(old_timeline_instance, (ISteamTimeline *)get_steam_client_old()->GetISteamTimeline(SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), old_timeline)) }
 
