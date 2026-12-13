@@ -72,6 +72,33 @@ static std::string clean_config_line(const std::string &raw_line, bool strip_inl
     return line;
 }
 
+static std::string to_lower_ascii(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return s;
+}
+
+static std::string extract_first_config_value(const char *buf, size_t max_size, bool strip_inline_comment = true)
+{
+    if (!buf || max_size == 0) return std::string();
+    size_t len = strnlen(buf, max_size);
+    std::string content(buf, len);
+    if (content.size() >= 3 &&
+        static_cast<unsigned char>(content[0]) == 0xEF &&
+        static_cast<unsigned char>(content[1]) == 0xBB &&
+        static_cast<unsigned char>(content[2]) == 0xBF) {
+        content.erase(0, 3);
+    }
+    std::istringstream iss(content);
+    for (std::string line; std::getline(iss, line); ) {
+        line = clean_config_line(line, strip_inline_comment);
+        if (!line.empty()) return line;
+    }
+    return std::string();
+}
+
 static void load_custom_broadcasts(std::string broadcasts_filepath, std::set<IP_PORT> &custom_broadcasts)
 {
     PRINT_DEBUG("Broadcasts file path: %s\n", broadcasts_filepath.c_str());
@@ -172,31 +199,25 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
 
     PRINT_DEBUG("Current Path %s save_path: %s\n", program_path.c_str(), save_path.c_str());
 
-    char array[32] = {};
-    array[0] = '0';
-    Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "steam_appid.txt", array, sizeof(array) - 1);
-    strip_utf8_bom_inplace(array, sizeof(array));
+    char array[64] = {};
     uint32 appid = 0;
-    try {
-        appid = static_cast<uint32>(std::stoul(array));
-    } catch (...) {}
-    if (!appid) {
+    auto parse_appid_file = [&](const std::string &path) -> uint32 {
         memset(array, 0, sizeof(array));
-        array[0] = '0';
-        Local_Storage::get_file_data("steam_appid.txt", array, sizeof(array) - 1);
-        strip_utf8_bom_inplace(array, sizeof(array));
+        if (Local_Storage::get_file_data(path, array, sizeof(array) - 1) <= 0) return 0;
+        std::string val = extract_first_config_value(array, sizeof(array), true);
+        if (val.empty()) return 0;
         try {
-            appid = static_cast<uint32>(std::stoul(array));
-        } catch (...) {}
-        if (!appid) {
-            memset(array, 0, sizeof(array));
-            array[0] = '0';
-            Local_Storage::get_file_data(program_path + "steam_appid.txt", array, sizeof(array) - 1);
-            strip_utf8_bom_inplace(array, sizeof(array));
-            try {
-                appid = static_cast<uint32>(std::stoul(array));
-            } catch (...) {}
+            return static_cast<uint32>(std::stoul(val));
+        } catch (...) {
+            return 0;
         }
+    };
+    appid = parse_appid_file(Local_Storage::get_game_settings_path() + "steam_appid.txt");
+    if (!appid) {
+        appid = parse_appid_file("steam_appid.txt");
+    }
+    if (!appid) {
+        appid = parse_appid_file(program_path + "steam_appid.txt");
     }
 
     if (!appid) {
@@ -236,9 +257,14 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
 
     {
         char array[256] = {};
-        if (Local_Storage::get_file_data(program_path + "local_save.txt", array, sizeof(array) - 1) != -1) {
-            strip_utf8_bom_inplace(array, sizeof(array));
-            save_path = program_path + Settings::sanitize(array);
+        bool found_local_save = Local_Storage::get_file_data(program_path + "local_save.txt", array, sizeof(array) - 1) != -1;
+        if (!found_local_save) {
+            memset(array, 0, sizeof(array));
+            found_local_save = Local_Storage::get_file_data(Local_Storage::get_game_settings_path() + "local_save.txt", array, sizeof(array) - 1) != -1;
+        }
+        if (found_local_save) {
+            std::string rel = extract_first_config_value(array, sizeof(array), true);
+            save_path = program_path + Settings::sanitize(rel);
             local_save = true;
         }
     }
@@ -367,55 +393,60 @@ uint32 create_localstorage_settings(Settings **settings_client_out, Settings **s
         std::vector<std::string> paths = Local_Storage::get_filenames_path(steam_settings_path);
         for (auto & p: paths) {
             PRINT_DEBUG("steam settings path %s\n", p.c_str());
-            if (p == "offline.txt") {
+            std::string lower_p = to_lower_ascii(p);
+            if (lower_p == "offline.txt") {
                 steam_offline_mode = true;
-            } else if (p == "disable_networking.txt") {
+            } else if (lower_p == "disable_networking.txt") {
                 disable_networking = true;
-            } else if (p == "disable_overlay.txt") {
+            } else if (lower_p == "disable_overlay.txt") {
                 disable_overlay = true;
-            } else if (p == "disable_lobby_creation.txt") {
+            } else if (lower_p == "disable_lobby_creation.txt") {
                 disable_lobby_creation = true;
-            } else if (p == "force_language.txt") {
-                int len = Local_Storage::get_file_data(steam_settings_path + "force_language.txt", language, sizeof(language) - 1);
+            } else if (lower_p == "force_language.txt") {
+                int len = Local_Storage::get_file_data(steam_settings_path + p, language, sizeof(language) - 1);
                 if (len > 0) {
                     language[len] = 0;
                     strip_utf8_bom_inplace(language, sizeof(language));
                     warn_forced = true;
                 }
-            } else if (p == "force_steamid.txt") {
-                char steam_id_text[32] = {};
-                if (Local_Storage::get_file_data(steam_settings_path + "force_steamid.txt", steam_id_text, sizeof(steam_id_text) - 1) > 0) {
-                    strip_utf8_bom_inplace(steam_id_text, sizeof(steam_id_text));
-                    CSteamID temp_id = CSteamID((uint64)std::atoll(steam_id_text));
+            } else if (lower_p == "force_steamid.txt") {
+                char steam_id_text[64] = {};
+                if (Local_Storage::get_file_data(steam_settings_path + p, steam_id_text, sizeof(steam_id_text) - 1) > 0) {
+                    std::string val = extract_first_config_value(steam_id_text, sizeof(steam_id_text), true);
+                    CSteamID temp_id = CSteamID((uint64)std::atoll(val.c_str()));
                     if (temp_id.IsValid()) {
                         user_id = temp_id;
                         warn_forced = true;
                     }
                 }
-            } else if (p == "force_account_name.txt") {
-                int len = Local_Storage::get_file_data(steam_settings_path + "force_account_name.txt", name, sizeof(name) - 1);
+            } else if (lower_p == "force_account_name.txt") {
+                int len = Local_Storage::get_file_data(steam_settings_path + p, name, sizeof(name) - 1);
                 if (len > 0) {
                     name[len] = 0;
                     strip_utf8_bom_inplace(name, sizeof(name));
                     warn_forced = true;
                 }
-            } else if (p == "force_listen_port.txt") {
-                char array_port[16] = {};
-                int len = Local_Storage::get_file_data(steam_settings_path + "force_listen_port.txt", array_port, sizeof(array_port) - 1);
+            } else if (lower_p == "force_listen_port.txt") {
+                char array_port[64] = {};
+                int len = Local_Storage::get_file_data(steam_settings_path + p, array_port, sizeof(array_port) - 1);
                 if (len > 0) {
-                    strip_utf8_bom_inplace(array_port, sizeof(array_port));
+                    std::string val = extract_first_config_value(array_port, sizeof(array_port), true);
                     try {
-                        port = static_cast<uint16>(std::stoul(array_port));
-                        warn_forced = true;
+                        if (!val.empty()) {
+                            port = static_cast<uint16>(std::stoul(val));
+                            warn_forced = true;
+                        }
                     } catch (...) {}
                 }
-            } else if (p == "build_id.txt") {
-                char array_id[16] = {};
-                int len = Local_Storage::get_file_data(steam_settings_path + "build_id.txt", array_id, sizeof(array_id) - 1);
+            } else if (lower_p == "build_id.txt") {
+                char array_id[64] = {};
+                int len = Local_Storage::get_file_data(steam_settings_path + p, array_id, sizeof(array_id) - 1);
                 if (len > 0) {
-                    strip_utf8_bom_inplace(array_id, sizeof(array_id));
+                    std::string val = extract_first_config_value(array_id, sizeof(array_id), true);
                     try {
-                        build_id = std::stoi(array_id);
+                        if (!val.empty()) {
+                            build_id = std::stoi(val);
+                        }
                     } catch (...) {}
                 }
             }

@@ -19,6 +19,7 @@
 #define BASE_INCLUDE
 
 #include "common_includes.h"
+#include <unordered_map>
 
 #define PUSH_BACK_IF_NOT_IN(vector, element) { if(std::find(vector.begin(), vector.end(), element) == vector.end()) vector.push_back(element); }
 
@@ -114,8 +115,25 @@ unsigned int file_size_(std::string full_path);
 
 class SteamCallResults {
     std::vector<struct Steam_Call_Result> callresults;
+    std::unordered_map<SteamAPICall_t, size_t> api_call_index;
     std::vector<class CCallbackBase *> completed_callbacks;
     void (*cb_all)(std::vector<char> result, int callback) = nullptr;
+
+    struct Steam_Call_Result *find_callresult(SteamAPICall_t api_call) {
+        auto it = api_call_index.find(api_call);
+        if (it == api_call_index.end() || it->second >= callresults.size()) {
+            return nullptr;
+        }
+        return &callresults[it->second];
+    }
+
+    void rebuild_index() {
+        api_call_index.clear();
+        api_call_index.reserve(callresults.size());
+        for (size_t i = 0; i < callresults.size(); ++i) {
+            api_call_index[callresults[i].api_call] = i;
+        }
+    }
 
 public:
     void addCallCompleted(class CCallbackBase *cb) {
@@ -133,23 +151,23 @@ public:
 
     void addCallBack(SteamAPICall_t api_call, class CCallbackBase *cb) {
         if (!cb) return;
-        auto cb_result = std::find_if(callresults.begin(), callresults.end(), [api_call](struct Steam_Call_Result const& item) { return item.api_call == api_call; });
-        if (cb_result != callresults.end()) {
+        auto *cb_result = find_callresult(api_call);
+        if (cb_result) {
             cb_result->callbacks.push_back(cb);
             CCallbackMgr::SetRegister(cb, cb->GetICallback());
         }
     }
 
     bool exists(SteamAPICall_t api_call) {
-        auto cr = std::find_if(callresults.begin(), callresults.end(), [api_call](struct Steam_Call_Result const& item) { return item.api_call == api_call; });
-        if (cr == callresults.end()) return false;
+        auto *cr = find_callresult(api_call);
+        if (!cr) return false;
         if (!cr->call_completed()) return false;
         return true;
     }
 
     bool callback_result(SteamAPICall_t api_call, void *copy_to, unsigned int size) {
-        auto cb_result = std::find_if(callresults.begin(), callresults.end(), [api_call](struct Steam_Call_Result const& item) { return item.api_call == api_call; });
-        if (cb_result != callresults.end()) {
+        auto *cb_result = find_callresult(api_call);
+        if (cb_result) {
             if (!cb_result->call_completed()) return false;
             if (cb_result->result.size() > size) return false;
 
@@ -166,8 +184,8 @@ public:
     }
 
     void rmCallBack(SteamAPICall_t api_call, class CCallbackBase *cb) {
-        auto cb_result = std::find_if(callresults.begin(), callresults.end(), [api_call](struct Steam_Call_Result const& item) { return item.api_call == api_call; });
-        if (cb_result != callresults.end()) {
+        auto *cb_result = find_callresult(api_call);
+        if (cb_result) {
             auto it = std::find(cb_result->callbacks.begin(), cb_result->callbacks.end(), cb);
             if (it != cb_result->callbacks.end()) {
                 cb_result->callbacks.erase(it);
@@ -191,8 +209,8 @@ public:
     }
 
     SteamAPICall_t addCallResult(SteamAPICall_t api_call, int iCallback, void *result, unsigned int size, double timeout=DEFAULT_CB_TIMEOUT, bool run_call_completed_cb=true) {
-        auto cb_result = std::find_if(callresults.begin(), callresults.end(), [api_call](struct Steam_Call_Result const& item) { return item.api_call == api_call; });
-        if (cb_result != callresults.end()) {
+        auto *cb_result = find_callresult(api_call);
+        if (cb_result) {
             if (cb_result->reserved) {
                 std::chrono::high_resolution_clock::time_point created = cb_result->created;
                 std::vector<class CCallbackBase *> temp_cbs = cb_result->callbacks;
@@ -203,7 +221,8 @@ public:
             }
         } else {
             struct Steam_Call_Result res = Steam_Call_Result(api_call, iCallback, result, size, timeout, run_call_completed_cb);
-            callresults.push_back(res);
+            api_call_index[res.api_call] = callresults.size();
+            callresults.push_back(std::move(res));
             return callresults.back().api_call;
         }
 
@@ -214,7 +233,8 @@ public:
     SteamAPICall_t reserveCallResult() {
         struct Steam_Call_Result res = Steam_Call_Result(generate_steam_api_call_id(), 0, NULL, 0, 0.0, true);
         res.reserved = true;
-        callresults.push_back(res);
+        api_call_index[res.api_call] = callresults.size();
+        callresults.push_back(std::move(res));
         return callresults.back().api_call;
     }
 
@@ -303,17 +323,12 @@ public:
         --run_depth;
         if (run_depth == 0) {
             PRINT_DEBUG("runCallResults erase to_delete\n");
-            auto c = std::begin(callresults);
-            while (c != std::end(callresults)) {
-                if (c->to_delete) {
-                    if (!c->keep_for_api_result || c->consumed || c->timed_out()) {
-                        c = callresults.erase(c);
-                    } else {
-                        ++c;
-                    }
-                } else {
-                    ++c;
-                }
+            auto new_end = std::remove_if(callresults.begin(), callresults.end(), [](struct Steam_Call_Result &c) {
+                return c.to_delete && (!c.keep_for_api_result || c.consumed || c.timed_out());
+            });
+            if (new_end != callresults.end()) {
+                callresults.erase(new_end, callresults.end());
+                rebuild_index();
             }
         }
     }

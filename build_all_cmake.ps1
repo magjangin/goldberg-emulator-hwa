@@ -14,10 +14,12 @@ function Resolve-CMakeExecutable {
 
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path $vswhere) {
-        $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath 2>$null
-        if ($vsPath) {
-            $candidate = Join-Path $vsPath "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
-            if (Test-Path $candidate) { return $candidate }
+        foreach ($extraArgs in @(@(), @("-prerelease"))) {
+            $vsPath = & $vswhere -latest -products * @extraArgs -requires Microsoft.Component.MSBuild -property installationPath 2>$null
+            if ($vsPath) {
+                $candidate = Join-Path $vsPath "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+                if (Test-Path $candidate) { return $candidate }
+            }
         }
     }
 
@@ -45,10 +47,10 @@ function Resolve-VcpkgToolchain {
     throw "vcpkg.cmake not found. Set VCPKG_ROOT or pass -VcpkgToolchain."
 }
 
-$CMAKE_EXE = Resolve-CMakeExecutable -Override $CMakeExe
-$VCPKG_TOOLCHAIN = Resolve-VcpkgToolchain -Override $VcpkgToolchain
-Write-Host "Using CMake: $CMAKE_EXE"
-Write-Host "Using vcpkg toolchain: $VCPKG_TOOLCHAIN"
+$script:ResolvedCMakeExe = Resolve-CMakeExecutable -Override $CMakeExe
+$script:ResolvedVcpkgToolchain = Resolve-VcpkgToolchain -Override $VcpkgToolchain
+Write-Host "Using CMake: $script:ResolvedCMakeExe"
+Write-Host "Using vcpkg toolchain: $script:ResolvedVcpkgToolchain"
 
 function Invoke-CMakeBuild {
     param(
@@ -61,29 +63,55 @@ function Invoke-CMakeBuild {
 
     if ($Clean -and (Test-Path $BuildDir)) {
         Remove-Item -Recurse -Force $BuildDir
-    } elseif (Test-Path "$BuildDir/CMakeFiles") {
-        $compilerFiles = Get-ChildItem -Path "$BuildDir/CMakeFiles" -Recurse -Filter "CMake*Compiler.cmake" -ErrorAction SilentlyContinue
-        foreach ($cf in $compilerFiles) {
-            $content = Get-Content $cf.FullName -Raw -ErrorAction SilentlyContinue
-            if ($content -match 'set\(CMAKE_C(?:XX)?_COMPILER\s+"([^"]+)"\)') {
-                if (-not (Test-Path $Matches[1])) {
-                    Write-Host "Detected stale compiler cache ($($Matches[1])) after Visual Studio update; resetting $BuildDir..."
-                    Remove-Item -Recurse -Force $BuildDir
-                    break
+    } elseif (Test-Path "$BuildDir/CMakeCache.txt") {
+        $needsReset = $false
+        $resetReason = ""
+        $cacheContent = Get-Content "$BuildDir/CMakeCache.txt" -Raw -ErrorAction SilentlyContinue
+        $normalizedSource = ((Get-Location).Path -replace '\\', '/').TrimEnd('/')
+        $normalizedToolchain = ($script:ResolvedVcpkgToolchain -replace '\\', '/')
+
+        if ($cacheContent -match '(?m)^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$') {
+            $cachedSource = ($Matches[1].Trim() -replace '\\', '/').TrimEnd('/')
+            if ($cachedSource -ine $normalizedSource) {
+                $needsReset = $true
+                $resetReason = "source path moved ($cachedSource -> $normalizedSource)"
+            }
+        }
+        if (-not $needsReset -and $cacheContent -match '(?m)^CMAKE_TOOLCHAIN_FILE:FILEPATH=(.+)$') {
+            $cachedToolchain = ($Matches[1].Trim() -replace '\\', '/')
+            if ($cachedToolchain -ine $normalizedToolchain) {
+                $needsReset = $true
+                $resetReason = "vcpkg toolchain changed ($cachedToolchain -> $normalizedToolchain)"
+            }
+        }
+        if (-not $needsReset -and (Test-Path "$BuildDir/CMakeFiles")) {
+            $compilerFiles = Get-ChildItem -Path "$BuildDir/CMakeFiles" -Recurse -Filter "CMake*Compiler.cmake" -ErrorAction SilentlyContinue
+            foreach ($cf in $compilerFiles) {
+                $content = Get-Content $cf.FullName -Raw -ErrorAction SilentlyContinue
+                if ($content -match 'set\(CMAKE_C(?:XX)?_COMPILER\s+"([^"]+)"\)') {
+                    if (-not (Test-Path $Matches[1])) {
+                        $needsReset = $true
+                        $resetReason = "stale compiler path ($($Matches[1])) after Visual Studio update"
+                        break
+                    }
                 }
             }
+        }
+        if ($needsReset) {
+            Write-Host "Detected $resetReason; resetting $BuildDir..."
+            Remove-Item -Recurse -Force $BuildDir
         }
     }
 
     if (-not (Test-Path "$BuildDir/CMakeCache.txt")) {
         Write-Host "Configuring $BuildDir ($Arch, Experimental=$Experimental)..."
-        & $CMAKE_EXE -B $BuildDir -S . "-DCMAKE_TOOLCHAIN_FILE=$VCPKG_TOOLCHAIN" "-DVCPKG_TARGET_TRIPLET=$Triplet" -DCMAKE_BUILD_TYPE=Release -A $Arch "-DEMU_EXPERIMENTAL_BUILD=$Experimental"
+        & $script:ResolvedCMakeExe -B $BuildDir -S . "-DCMAKE_TOOLCHAIN_FILE=$script:ResolvedVcpkgToolchain" "-DVCPKG_TARGET_TRIPLET=$Triplet" -DCMAKE_BUILD_TYPE=Release -A $Arch "-DEMU_EXPERIMENTAL_BUILD=$Experimental"
         if ($LASTEXITCODE -ne 0) { throw "CMake configure failed for $BuildDir (exit code $LASTEXITCODE)" }
     }
 
     Write-Host "Building $BuildDir targets ($($Targets -join ', ')) in parallel..."
     $buildArgs = @("--build", $BuildDir, "--config", "Release", "--parallel", "--target") + $Targets
-    & $CMAKE_EXE @buildArgs
+    & $script:ResolvedCMakeExe @buildArgs
     if ($LASTEXITCODE -ne 0) { throw "CMake build failed for $BuildDir (exit code $LASTEXITCODE)" }
 }
 
@@ -128,6 +156,27 @@ if (Test-Path "files_example/steam_interfaces.EXAMPLE.txt") { Copy-Item "files_e
 if (Test-Path "files_example/steam_settings.EXAMPLE") { Copy-Item "files_example/steam_settings.EXAMPLE" "release/" -Recurse -Force }
 
 Write-Host "All builds completed successfully!"
+
+# Verify critical SDK update-resilience exports exist in staged DLLs
+$requiredExports = @(
+    "SteamAPI_InitFlat",
+    "SteamAPI_InitEx",
+    "SteamInternal_GameServer_Init_V2",
+    "SteamAPI_SteamFriends_v018",
+    "SteamAPI_SteamUserStats_v013",
+    "SteamAPI_SteamUGC_v021",
+    "SteamAPI_SteamRemotePlay_v003",
+    "SteamAPI_SteamTimeline_v004"
+)
+foreach ($dllPath in @("release/steam_api.dll", "release/steam_api64.dll", "release/experimental/steam_api.dll", "release/experimental/steam_api64.dll")) {
+    $rawText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($dllPath))
+    foreach ($sym in $requiredExports) {
+        if (-not $rawText.Contains($sym)) {
+            throw "Missing required export '$sym' in $dllPath"
+        }
+    }
+}
+Write-Host "Verified $($requiredExports.Count) critical SDK exports across all 4 steam_api DLLs."
 
 if ($Package) {
     Write-Host "Packaging release archive..."

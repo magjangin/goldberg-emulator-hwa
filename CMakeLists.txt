@@ -73,7 +73,7 @@ file(GLOB DETOURS_SRC_SHARED CONFIGURE_DEPENDS
 )
 
 if(WIN32)
-  file(GLOB OVERLAY_EXPERIMENTAL_SRC_SHARED
+  file(GLOB OVERLAY_EXPERIMENTAL_SRC_SHARED CONFIGURE_DEPENDS
     overlay_experimental/*.cpp
     overlay_experimental/windows/*.cpp
     ImGui/*.cpp
@@ -82,7 +82,7 @@ if(WIN32)
     glew/glew.c
   )
 elseif(UNIX)
-  file(GLOB OVERLAY_EXPERIMENTAL_SRC_SHARED
+  file(GLOB OVERLAY_EXPERIMENTAL_SRC_SHARED CONFIGURE_DEPENDS
     overlay_experimental/*.cpp
     overlay_experimental/linux/*.cpp
     ImGui/*.cpp
