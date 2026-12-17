@@ -1,3 +1,5 @@
+[한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 # Goldberg Steam Emulator (골드버그 스팀 에뮬레이터)
 
 로컬 네트워크(LAN) 상에서 스팀의 온라인 기능을 에뮬레이트하는 오픈 소스 스팀 에뮬레이터입니다. (윈도우 및 리눅스 지원)
